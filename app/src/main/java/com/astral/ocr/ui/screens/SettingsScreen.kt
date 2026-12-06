@@ -311,18 +311,6 @@ fun SettingsScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
-                                    val spendVal = balanceState.spend ?: 0.0
-                                    val maxBudgetVal = balanceState.maxBudget ?: 0.0
-                                    Text(
-                                        text = String.format(
-                                            Locale.US,
-                                            "Terpakai: $%.2f / Budget: $%.2f",
-                                            spendVal,
-                                            maxBudgetVal
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                 }
                                 else -> {
                                     Text(
