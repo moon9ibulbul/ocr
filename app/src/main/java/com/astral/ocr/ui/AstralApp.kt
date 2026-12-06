@@ -127,6 +127,8 @@ fun AstralApp(
                         onModelChanged = viewModel::updateModel,
                         onFallbackModelChanged = viewModel::updateFallbackModel,
                         onApiProviderChanged = viewModel::updateApiProvider,
+                        onCustomApiEndpointChanged = viewModel::updateCustomApiEndpoint,
+                        onRefreshSumopodBalance = viewModel::refreshSumopodBalance,
                         onSliceEnabledChanged = viewModel::updateSliceEnabled,
                         onSliceHeightChanged = viewModel::updateSliceHeight,
                         onCustomLegendChanged = viewModel::updateCustomLegend,

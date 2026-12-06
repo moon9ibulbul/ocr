@@ -25,6 +25,14 @@ class MainViewModel(
     private val geminiOcrService: GeminiOcrService = GeminiOcrService()
 ) {
 
+    data class SumopodBalanceState(
+        val balance: Double? = null,
+        val spend: Double? = null,
+        val maxBudget: Double? = null,
+        val isLoading: Boolean = false,
+        val error: String? = null
+    )
+
     data class UiState(
         val apiKey: String = "",
         val model: String = DEFAULT_MODEL,
@@ -35,6 +43,8 @@ class MainViewModel(
         val lastSavedPath: String? = null,
         val progressMessage: String? = null,
         val apiProvider: String = "gemini",
+        val customApiEndpoint: String = "",
+        val sumopodBalance: SumopodBalanceState = SumopodBalanceState(),
         val sliceEnabled: Boolean = true,
         val sliceHeight: Int = DEFAULT_SEGMENT_HEIGHT,
         val customLegend: String = "//",
@@ -57,8 +67,10 @@ class MainViewModel(
     private val mutableBulkMode = MutableStateFlow(false)
     private val mutableLastSavedPath = MutableStateFlow<String?>(null)
     private val mutableProgress = MutableStateFlow<String?>(null)
+    private val mutableSumopodBalance = MutableStateFlow(SumopodBalanceState())
 
     private var processingJob: Job? = null
+    private var balanceJob: Job? = null
 
     val notifications = MutableSharedFlow<String?>(replay = 0, extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -83,11 +95,13 @@ class MainViewModel(
         settingsRepository.panelHeaderFormat,
         settingsRepository.legendOverride,
         settingsRepository.fallbackModel,
+        settingsRepository.customApiEndpoint,
         mutableProcessing,
         mutableResults,
         mutableBulkMode,
         mutableLastSavedPath,
-        mutableProgress
+        mutableProgress,
+        mutableSumopodBalance
     ) { values ->
         val apiKey = values[0] as String
         val model = values[1] as String
@@ -108,17 +122,21 @@ class MainViewModel(
         val panelHeaderFormatVal = values[16] as String
         val legendOverrideVal = values[17] as String
         val fallbackModelVal = values[18] as String
-        val processing = values[19] as Boolean
-        val results = values[20] as List<OcrResult>
-        val bulk = values[21] as Boolean
-        val saved = values[22] as String?
-        val progress = values[23] as String?
+        val customApiEndpointVal = values[19] as String
+        val processing = values[20] as Boolean
+        val results = values[21] as List<OcrResult>
+        val bulk = values[22] as Boolean
+        val saved = values[23] as String?
+        val progress = values[24] as String?
+        val sumopodBalanceVal = values[25] as SumopodBalanceState
 
         UiState(
             apiKey = apiKey,
             model = if (model.isBlank()) DEFAULT_MODEL else model,
             fallbackModel = if (fallbackModelVal.isBlank()) DEFAULT_FALLBACK_MODEL else fallbackModelVal,
             apiProvider = apiProvider,
+            customApiEndpoint = customApiEndpointVal,
+            sumopodBalance = sumopodBalanceVal,
             isProcessing = processing,
             results = results,
             bulkMode = bulk,
@@ -167,6 +185,42 @@ class MainViewModel(
     fun updateApiProvider(value: String) {
         scope.launch {
             settingsRepository.updateApiProvider(value)
+        }
+    }
+
+    fun updateCustomApiEndpoint(value: String) {
+        scope.launch {
+            settingsRepository.updateCustomApiEndpoint(value)
+        }
+    }
+
+    fun refreshSumopodBalance(apiKeyOverride: String? = null) {
+        val key = (apiKeyOverride ?: uiState.value.apiKey).trim()
+        if (key.isBlank()) {
+            mutableSumopodBalance.value = SumopodBalanceState(error = "Masukkan Sumopod Token untuk melihat balance.")
+            return
+        }
+        balanceJob?.cancel()
+        balanceJob = scope.launch {
+            mutableSumopodBalance.value = mutableSumopodBalance.value.copy(isLoading = true, error = null)
+            val result = geminiOcrService.fetchSumopodBalance(key)
+            result.fold(
+                onSuccess = { info ->
+                    mutableSumopodBalance.value = SumopodBalanceState(
+                        balance = info.balance,
+                        spend = info.spend,
+                        maxBudget = info.maxBudget,
+                        isLoading = false,
+                        error = null
+                    )
+                },
+                onFailure = { ex ->
+                    mutableSumopodBalance.value = mutableSumopodBalance.value.copy(
+                        isLoading = false,
+                        error = ex.message ?: "Gagal memuat balance."
+                    )
+                }
+            )
         }
     }
 
@@ -389,7 +443,8 @@ class MainViewModel(
                     includeOutside = uiState.value.includeOutside,
                     comicMode = uiState.value.comicMode,
                     legendOverride = uiState.value.legendOverride,
-                    fallbackModel = uiState.value.fallbackModel
+                    fallbackModel = uiState.value.fallbackModel,
+                    customApiEndpoint = uiState.value.customApiEndpoint
                 )
                 result.fold(
                     onSuccess = { text ->

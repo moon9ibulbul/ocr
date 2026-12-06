@@ -29,7 +29,8 @@ data class SettingsData(
     val comicMode: String = "manhwa",
     val panelHeaderFormat: String = "Panel {num}",
     val legendOverride: String = "default",
-    val fallbackModel: String = "gpt-5.6-luna"
+    val fallbackModel: String = "gpt-5.6-luna",
+    val customApiEndpoint: String = ""
 )
 
 class SettingsRepository {
@@ -42,6 +43,7 @@ class SettingsRepository {
     val apiKey: Flow<String> = _settings.map { it.apiKey }
     val model: Flow<String> = _settings.map { it.model }
     val apiProvider: Flow<String> = _settings.map { it.apiProvider }
+    val customApiEndpoint: Flow<String> = _settings.map { it.customApiEndpoint }
     val sliceEnabled: Flow<Boolean> = _settings.map { it.sliceEnabled }
     val sliceHeight: Flow<Int> = _settings.map { it.sliceHeight }
     val customLegend: Flow<String> = _settings.map { it.customLegend }
@@ -101,6 +103,12 @@ class SettingsRepository {
 
     suspend fun updateApiProvider(value: String) {
         val newSettings = _settings.value.copy(apiProvider = value)
+        _settings.value = newSettings
+        saveSettings(newSettings)
+    }
+
+    suspend fun updateCustomApiEndpoint(value: String) {
+        val newSettings = _settings.value.copy(customApiEndpoint = value)
         _settings.value = newSettings
         saveSettings(newSettings)
     }

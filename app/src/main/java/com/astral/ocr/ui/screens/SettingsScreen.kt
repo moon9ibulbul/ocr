@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Api
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Crop
@@ -22,12 +24,14 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +41,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,9 +52,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.astral.ocr.MainViewModel
 import com.astral.ocr.data.MIN_SEGMENT_HEIGHT
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,6 +68,8 @@ fun SettingsScreen(
     onModelChanged: (String) -> Unit,
     onFallbackModelChanged: (String) -> Unit,
     onApiProviderChanged: (String) -> Unit,
+    onCustomApiEndpointChanged: (String) -> Unit,
+    onRefreshSumopodBalance: (String?) -> Unit,
     onSliceEnabledChanged: (Boolean) -> Unit,
     onSliceHeightChanged: (Int) -> Unit,
     onCustomLegendChanged: (String) -> Unit,
@@ -82,6 +91,7 @@ fun SettingsScreen(
     val modelState = remember(uiState.model) { mutableStateOf(uiState.model) }
     val fallbackModelState = remember(uiState.fallbackModel) { mutableStateOf(uiState.fallbackModel) }
     val apiProviderState = remember(uiState.apiProvider) { mutableStateOf(uiState.apiProvider) }
+    val customApiEndpointState = remember(uiState.customApiEndpoint) { mutableStateOf(uiState.customApiEndpoint) }
     val sliceEnabledState = remember(uiState.sliceEnabled) { mutableStateOf(uiState.sliceEnabled) }
     val sliceHeightState = remember(uiState.sliceHeight) { mutableStateOf(uiState.sliceHeight.toString()) }
     val customLegendState = remember(uiState.customLegend) { mutableStateOf(uiState.customLegend) }
@@ -98,6 +108,12 @@ fun SettingsScreen(
     val legendOverrideState = remember(uiState.legendOverride) { mutableStateOf(uiState.legendOverride) }
 
     var apiKeyVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(apiProviderState.value, uiState.apiKey) {
+        if (apiProviderState.value == "sumopod") {
+            onRefreshSumopodBalance(apiKeyState.value.ifBlank { uiState.apiKey })
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -135,25 +151,53 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("gemini" to "Gemini", "sumopod" to "Sumopod AI").forEach { (id, label) ->
+                    listOf("gemini" to "Gemini", "sumopod" to "Sumopod", "custom" to "Custom").forEach { (id, label) ->
                         Button(
                             onClick = { apiProviderState.value = id },
                             modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                             colors = if (apiProviderState.value == id) {
                                 androidx.compose.material3.ButtonDefaults.buttonColors()
                             } else {
                                 androidx.compose.material3.ButtonDefaults.filledTonalButtonColors()
                             }
                         ) {
-                            Text(label)
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
+                }
+
+                if (apiProviderState.value == "custom") {
+                    OutlinedTextField(
+                        value = customApiEndpointState.value,
+                        onValueChange = { customApiEndpointState.value = it },
+                        label = { Text("API Endpoint") },
+                        placeholder = { Text("https://api.openai.com/v1/chat/completions") },
+                        supportingText = {
+                            Text("Endpoint OpenAI-compatible (contoh: https://api.openai.com/v1/chat/completions)")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
                 }
 
                 OutlinedTextField(
                     value = apiKeyState.value,
                     onValueChange = { apiKeyState.value = it },
-                    label = { Text(if (apiProviderState.value == "gemini") "API Key Gemini" else "Sumopod Token") },
+                    label = {
+                        Text(
+                            when (apiProviderState.value) {
+                                "gemini" -> "API Key Gemini"
+                                "sumopod" -> "Sumopod Token"
+                                else -> "API Key"
+                            }
+                        )
+                    },
                     visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
@@ -170,13 +214,127 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = modelState.value,
                     onValueChange = { modelState.value = it },
-                    label = { Text(if (apiProviderState.value == "gemini") "Model Gemini" else "Model Sumopod") },
-                    placeholder = { Text(if (apiProviderState.value == "gemini") "gemini-3.1-flash-lite" else "gemini/gemini-3.1-flash-lite") },
+                    label = {
+                        Text(
+                            when (apiProviderState.value) {
+                                "gemini" -> "Model Gemini"
+                                "sumopod" -> "Model Sumopod"
+                                else -> "Model Custom"
+                            }
+                        )
+                    },
+                    placeholder = {
+                        Text(
+                            when (apiProviderState.value) {
+                                "gemini" -> "gemini-3.1-flash-lite"
+                                "sumopod" -> "gemini/gemini-3.1-flash-lite"
+                                else -> "gpt-4o-mini"
+                            }
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
 
                 if (apiProviderState.value == "sumopod") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.AccountBalanceWallet,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Balance Sumopod",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onRefreshSumopodBalance(apiKeyState.value) },
+                                    enabled = !uiState.sumopodBalance.isLoading,
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = "Perbarui Balance",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            val balanceState = uiState.sumopodBalance
+                            when {
+                                balanceState.isLoading -> {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                        Text(
+                                            text = "Memuat balance...",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                balanceState.error != null -> {
+                                    Text(
+                                        text = balanceState.error,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                balanceState.balance != null -> {
+                                    Text(
+                                        text = String.format(Locale.US, "$%.2f", balanceState.balance),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    val spendVal = balanceState.spend ?: 0.0
+                                    val maxBudgetVal = balanceState.maxBudget ?: 0.0
+                                    Text(
+                                        text = String.format(
+                                            Locale.US,
+                                            "Terpakai: $%.2f / Budget: $%.2f",
+                                            spendVal,
+                                            maxBudgetVal
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                else -> {
+                                    Text(
+                                        text = "Tekan refresh untuk memuat balance.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     OutlinedTextField(
                         value = fallbackModelState.value,
                         onValueChange = { fallbackModelState.value = it },
@@ -458,6 +616,7 @@ fun SettingsScreen(
                 onModelChanged(modelState.value)
                 onFallbackModelChanged(fallbackModelState.value)
                 onApiProviderChanged(apiProviderState.value)
+                onCustomApiEndpointChanged(customApiEndpointState.value)
                 val parsedHeight = sliceHeightState.value.toIntOrNull()?.coerceAtLeast(MIN_SEGMENT_HEIGHT)
                     ?: uiState.sliceHeight
                 onSliceEnabledChanged(sliceEnabledState.value)

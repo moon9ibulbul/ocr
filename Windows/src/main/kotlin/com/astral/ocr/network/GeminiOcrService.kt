@@ -52,10 +52,14 @@ class GeminiOcrService(
         includeOutside: Boolean = true,
         comicMode: String = "manhwa",
         legendOverride: String = "default",
-        fallbackModel: String = "gpt-5.6-luna"
+        fallbackModel: String = "gpt-5.6-luna",
+        customApiEndpoint: String = ""
     ): Result<String> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank() || model.isBlank()) {
             return@withContext Result.failure(IllegalStateException("API key dan model harus diisi pada pengaturan."))
+        }
+        if (apiProvider == "custom" && customApiEndpoint.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("API Endpoint harus diisi untuk provider Custom."))
         }
 
         if (!file.exists()) {
@@ -119,7 +123,8 @@ class GeminiOcrService(
                 base64s = base64s,
                 prompt = prompt,
                 apiProvider = apiProvider,
-                fallbackModel = fallbackModel
+                fallbackModel = fallbackModel,
+                customApiEndpoint = customApiEndpoint
             )
             response.fold(
                 onSuccess = { raw ->
@@ -446,6 +451,53 @@ class GeminiOcrService(
         return Base64.getEncoder().encodeToString(bytes)
     }
 
+    internal fun resolveCustomEndpoint(endpoint: String): String {
+        val trimmed = endpoint.trim().trimEnd('/')
+        return if (trimmed.endsWith("/v1", ignoreCase = true)) {
+            "$trimmed/chat/completions"
+        } else {
+            trimmed
+        }
+    }
+
+    suspend fun fetchSumopodBalance(apiKey: String): Result<SumopodBalanceInfo> = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Sumopod Token belum diisi."))
+        }
+        val request = Request.Builder()
+            .url("https://ai.sumopod.com/v2/user/info")
+            .header("Authorization", "Bearer ${apiKey.trim()}")
+            .get()
+            .build()
+
+        try {
+            executeRequest(request).use { response ->
+                val responseBody = response.body?.string()
+                if (!response.isSuccessful) {
+                    val message = try {
+                        json.decodeFromString(OpenAiResponse.serializer(), responseBody ?: "").error?.message
+                    } catch (_: Exception) {
+                        responseBody
+                    }
+                    return@withContext Result.failure(
+                        IOException(message?.takeIf { it.isNotBlank() } ?: "Gagal mengambil balance (kode ${response.code})")
+                    )
+                }
+                if (responseBody.isNullOrBlank()) {
+                    return@withContext Result.failure(IOException("Respon kosong dari API Sumopod."))
+                }
+                val parsed = json.decodeFromString(SumopodUserInfoResponse.serializer(), responseBody)
+                val maxBudget = parsed.maxBudget
+                    ?: return@withContext Result.failure(IllegalStateException("Data max_budget tidak tersedia."))
+                val spend = parsed.spend ?: 0.0
+                val balance = maxBudget - spend
+                Result.success(SumopodBalanceInfo(balance = balance, spend = spend, maxBudget = maxBudget))
+            }
+        } catch (ex: Exception) {
+            Result.failure(ex)
+        }
+    }
+
     internal suspend fun requestWithRetry(
         apiKey: String,
         model: String,
@@ -454,75 +506,90 @@ class GeminiOcrService(
         prompt: String,
         retries: Int = MAX_RETRIES,
         apiProvider: String = "gemini",
-        fallbackModel: String = ""
+        fallbackModel: String = "",
+        customApiEndpoint: String = ""
     ): Result<String> {
         var attempt = 0
         var delayMs = INITIAL_BACKOFF_MS
         var currentModel = model
         var hasTriedFallback = false
+        val isOpenAiCompatible = apiProvider == "sumopod" || apiProvider == "custom"
+
+        if (apiProvider == "custom" && customApiEndpoint.isBlank()) {
+            return Result.failure(IllegalStateException("API Endpoint harus diisi untuk provider Custom."))
+        }
 
         while (attempt <= retries) {
-            val request = if (apiProvider == "sumopod") {
-                val contentList = mutableListOf<OpenAiContentPart>()
-                contentList.add(OpenAiContentPart(type = "text", text = prompt))
-                base64s.forEach { base64 ->
-                    contentList.add(
-                        OpenAiContentPart(
-                            type = "image_url",
-                            imageUrl = OpenAiImageUrl(url = "data:$mimeType;base64,$base64")
+            val request = try {
+                if (isOpenAiCompatible) {
+                    val contentList = mutableListOf<OpenAiContentPart>()
+                    contentList.add(OpenAiContentPart(type = "text", text = prompt))
+                    base64s.forEach { base64 ->
+                        contentList.add(
+                            OpenAiContentPart(
+                                type = "image_url",
+                                imageUrl = OpenAiImageUrl(url = "data:$mimeType;base64,$base64")
+                            )
                         )
+                    }
+                    val requestBody = OpenAiRequest(
+                        model = currentModel,
+                        messages = listOf(
+                            OpenAiMessage(
+                                role = "user",
+                                content = contentList
+                            )
+                        ),
+                        maxTokens = 2048
                     )
-                }
-                val requestBody = OpenAiRequest(
-                    model = currentModel,
-                    messages = listOf(
-                        OpenAiMessage(
-                            role = "user",
-                            content = contentList
+                    val mediaType = "application/json; charset=utf-8".toMediaType()
+                    val body = json.encodeToString(requestBody).toRequestBody(mediaType)
+                    val endpointUrl = if (apiProvider == "sumopod") {
+                        "https://ai.sumopod.com/v1/chat/completions"
+                    } else {
+                        resolveCustomEndpoint(customApiEndpoint)
+                    }
+                    Request.Builder()
+                        .url(endpointUrl)
+                        .header("Authorization", "Bearer $apiKey")
+                        .post(body)
+                        .build()
+                } else {
+                    val partsList = mutableListOf<GeminiPart>()
+                    partsList.add(GeminiPart(text = prompt))
+                    base64s.forEach { base64 ->
+                        partsList.add(
+                            GeminiPart(
+                                inlineData = InlineData(
+                                    mimeType = mimeType,
+                                    data = base64
+                                )
+                            )
                         )
-                    ),
-                    maxTokens = 2048
-                )
-                val mediaType = "application/json; charset=utf-8".toMediaType()
-                val body = json.encodeToString(requestBody).toRequestBody(mediaType)
-                Request.Builder()
-                    .url("https://ai.sumopod.com/v1/chat/completions")
-                    .header("Authorization", "Bearer $apiKey")
-                    .post(body)
-                    .build()
-            } else {
-                val partsList = mutableListOf<GeminiPart>()
-                partsList.add(GeminiPart(text = prompt))
-                base64s.forEach { base64 ->
-                    partsList.add(
-                        GeminiPart(
-                            inlineData = InlineData(
-                                mimeType = mimeType,
-                                data = base64
+                    }
+                    val requestBody = GeminiRequest(
+                        contents = listOf(
+                            GeminiContent(
+                                parts = partsList
                             )
                         )
                     )
+                    val mediaType = "application/json; charset=utf-8".toMediaType()
+                    val body = json.encodeToString(requestBody).toRequestBody(mediaType)
+                    Request.Builder()
+                        .url("https://generativelanguage.googleapis.com/v1beta/models/$currentModel:generateContent?key=$apiKey")
+                        .post(body)
+                        .build()
                 }
-                val requestBody = GeminiRequest(
-                    contents = listOf(
-                        GeminiContent(
-                            parts = partsList
-                        )
-                    )
-                )
-                val mediaType = "application/json; charset=utf-8".toMediaType()
-                val body = json.encodeToString(requestBody).toRequestBody(mediaType)
-                Request.Builder()
-                    .url("https://generativelanguage.googleapis.com/v1beta/models/$currentModel:generateContent?key=$apiKey")
-                    .post(body)
-                    .build()
+            } catch (ex: IllegalArgumentException) {
+                return Result.failure(IllegalArgumentException("Format API Endpoint tidak valid: ${ex.message}", ex))
             }
 
             try {
                 val textResult: String? = executeRequest(request).use { response ->
                     if (!response.isSuccessful) {
                         val errorBody = response.body?.string()
-                        val message = if (apiProvider == "sumopod") {
+                        val message = if (isOpenAiCompatible) {
                             try {
                                 json.decodeFromString(OpenAiResponse.serializer(), errorBody ?: "").error?.message
                             } catch (_: Exception) {
@@ -538,7 +605,7 @@ class GeminiOcrService(
                     }
 
                     val responseBody = response.body?.string() ?: return Result.failure(IOException("Respon kosong dari API"))
-                    if (apiProvider == "sumopod") {
+                    if (isOpenAiCompatible) {
                         val parsed = json.decodeFromString(OpenAiResponse.serializer(), responseBody)
                         parsed.choices?.firstOrNull()?.message?.content
                     } else {

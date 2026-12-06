@@ -1,5 +1,6 @@
 package com.astral.ocr
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,9 +13,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -27,6 +30,7 @@ import java.awt.Frame
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -66,6 +70,7 @@ fun main() = application {
     Window(
         onCloseRequest = ::exitApplication,
         title = "AstralOCR - Windows Desktop",
+        icon = painterResource("icon.png"),
         state = windowState
     ) {
         val scope = rememberCoroutineScope()
@@ -175,11 +180,10 @@ fun Sidebar(
             modifier = Modifier.padding(vertical = 16.dp, horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Default.Analytics,
-                contentDescription = null,
-                tint = AuroraCyan,
-                modifier = Modifier.size(32.dp)
+            Image(
+                painter = painterResource("icon.png"),
+                contentDescription = "AstralOCR",
+                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(6.dp))
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
@@ -548,6 +552,7 @@ fun SettingsScreen(
     var apiKey by remember { mutableStateOf(uiState.apiKey) }
     var model by remember { mutableStateOf(uiState.model) }
     var fallbackModel by remember { mutableStateOf(uiState.fallbackModel) }
+    var customApiEndpoint by remember { mutableStateOf(uiState.customApiEndpoint) }
     var legendBubbleRound by remember { mutableStateOf(uiState.legendBubbleRound) }
     var legendBubbleSquare by remember { mutableStateOf(uiState.legendBubbleSquare) }
     var customLegend by remember { mutableStateOf(uiState.customLegend) }
@@ -568,6 +573,16 @@ fun SettingsScreen(
     LaunchedEffect(uiState.fallbackModel) {
         if (fallbackModel != uiState.fallbackModel) {
             fallbackModel = uiState.fallbackModel
+        }
+    }
+    LaunchedEffect(uiState.customApiEndpoint) {
+        if (customApiEndpoint != uiState.customApiEndpoint) {
+            customApiEndpoint = uiState.customApiEndpoint
+        }
+    }
+    LaunchedEffect(uiState.apiProvider) {
+        if (uiState.apiProvider == "sumopod") {
+            viewModel.refreshSumopodBalance(apiKey.ifBlank { uiState.apiKey })
         }
     }
     LaunchedEffect(uiState.legendBubbleRound) {
@@ -717,12 +732,13 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val providers = listOf("gemini" to "Gemini API", "sumopod" to "Sumopod AI")
+                    val providers = listOf("gemini" to "Gemini", "sumopod" to "Sumopod", "custom" to "Custom")
                     providers.forEach { (id, label) ->
                         val isSelected = uiState.apiProvider == id
                         OutlinedButton(
                             onClick = { viewModel.updateApiProvider(id) },
                             modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = if (isSelected) CosmicPurple.copy(alpha = 0.4f) else Color.Transparent,
                                 contentColor = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f)
@@ -733,9 +749,38 @@ fun SettingsScreen(
                                 )
                             )
                         ) {
-                            Text(text = label)
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
+                }
+
+                if (uiState.apiProvider == "custom") {
+                    OutlinedTextField(
+                        value = customApiEndpoint,
+                        onValueChange = {
+                            customApiEndpoint = it
+                            viewModel.updateCustomApiEndpoint(it)
+                        },
+                        label = { Text("API Endpoint") },
+                        placeholder = { Text("https://api.openai.com/v1/chat/completions") },
+                        supportingText = {
+                            Text(
+                                text = "Endpoint OpenAI-compatible (contoh: https://api.openai.com/v1/chat/completions)",
+                                color = Color.White.copy(alpha = 0.6f)
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = AuroraCyan,
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.2f)
+                        ),
+                        singleLine = true
+                    )
                 }
 
                 // API Key Text Field
@@ -745,7 +790,15 @@ fun SettingsScreen(
                         apiKey = it
                         viewModel.updateApiKey(it)
                     },
-                    label = { Text(if (uiState.apiProvider == "gemini") "API Key Gemini" else "Sumopod Token") },
+                    label = {
+                        Text(
+                            when (uiState.apiProvider) {
+                                "gemini" -> "API Key Gemini"
+                                "sumopod" -> "Sumopod Token"
+                                else -> "API Key"
+                            }
+                        )
+                    },
                     visualTransformation = if (apiKeyVisible) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
@@ -772,7 +825,15 @@ fun SettingsScreen(
                         viewModel.updateModel(it)
                     },
                     label = { Text("Nama Model") },
-                    placeholder = { Text(if (uiState.apiProvider == "gemini") "gemini-3.1-flash-lite" else "gemini/gemini-3.1-flash-lite") },
+                    placeholder = {
+                        Text(
+                            when (uiState.apiProvider) {
+                                "gemini" -> "gemini-3.1-flash-lite"
+                                "sumopod" -> "gemini/gemini-3.1-flash-lite"
+                                else -> "gpt-4o-mini"
+                            }
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = AuroraCyan,
@@ -787,6 +848,106 @@ fun SettingsScreen(
                 )
 
                 if (uiState.apiProvider == "sumopod") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MidnightBlue.copy(alpha = 0.65f)),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.AccountBalanceWallet,
+                                        contentDescription = null,
+                                        tint = AuroraCyan,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Balance Sumopod",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { viewModel.refreshSumopodBalance(apiKey) },
+                                    enabled = !uiState.sumopodBalance.isLoading,
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = "Perbarui Balance",
+                                        tint = AuroraCyan,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            val balanceState = uiState.sumopodBalance
+                            when {
+                                balanceState.isLoading -> {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = AuroraCyan
+                                        )
+                                        Text(
+                                            text = "Memuat balance...",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.White.copy(alpha = 0.7f)
+                                        )
+                                    }
+                                }
+                                balanceState.error != null -> {
+                                    Text(
+                                        text = balanceState.error,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                balanceState.balance != null -> {
+                                    Text(
+                                        text = String.format(Locale.US, "$%.2f", balanceState.balance),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AuroraCyan
+                                    )
+                                    val spendVal = balanceState.spend ?: 0.0
+                                    val maxBudgetVal = balanceState.maxBudget ?: 0.0
+                                    Text(
+                                        text = String.format(
+                                            Locale.US,
+                                            "Terpakai: $%.2f / Budget: $%.2f",
+                                            spendVal,
+                                            maxBudgetVal
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.65f)
+                                    )
+                                }
+                                else -> {
+                                    Text(
+                                        text = "Tekan refresh untuk memuat balance.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.6f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     OutlinedTextField(
                         value = fallbackModel,
                         onValueChange = {

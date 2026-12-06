@@ -110,3 +110,17 @@ data class OpenAiError(
     val message: String? = null,
     val type: String? = null
 )
+
+@Serializable
+data class SumopodUserInfoResponse(
+    @SerialName("user_id") val userId: String? = null,
+    @SerialName("user_email") val userEmail: String? = null,
+    val spend: Double? = null,
+    @SerialName("max_budget") val maxBudget: Double? = null
+)
+
+data class SumopodBalanceInfo(
+    val balance: Double,
+    val spend: Double,
+    val maxBudget: Double
+)
