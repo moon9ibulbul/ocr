@@ -1,3 +1,8 @@
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URI
+import org.gradle.api.file.RelativePath
+
 plugins {
     kotlin("jvm") version "1.9.24"
     id("org.jetbrains.compose") version "1.6.11"
@@ -19,14 +24,14 @@ val kiwiJarFile = layout.projectDirectory.file("libs/kiwi-java-v$kiwiVersion-$ki
 val kiwiModelArchive = layout.buildDirectory.file("kiwi-cache/kiwi_model_v${kiwiVersion}_base.tgz")
 val kiwiResourcesDir = layout.buildDirectory.dir("generated/kiwiResources")
 
-fun downloadKiwiArtifactIfMissing(url: String, destination: java.io.File) {
+fun downloadKiwiArtifactIfMissing(url: String, destination: File) {
     if (destination.exists() && destination.length() > 0L) return
     destination.parentFile?.mkdirs()
-    val tempFile = java.io.File(destination.parentFile, "${destination.name}.tmp")
+    val tempFile = File(destination.parentFile, "${destination.name}.tmp")
     var currentUrl = url
     var redirects = 0
     while (redirects < 10) {
-        val connection = java.net.URI(currentUrl).toURL().openConnection() as java.net.HttpURLConnection
+        val connection = URI(currentUrl).toURL().openConnection() as HttpURLConnection
         connection.instanceFollowRedirects = true
         connection.connectTimeout = 30_000
         connection.readTimeout = 120_000
@@ -36,7 +41,7 @@ fun downloadKiwiArtifactIfMissing(url: String, destination: java.io.File) {
             val location = connection.getHeaderField("Location")
                 ?: error("Redirect without Location header for $currentUrl")
             connection.disconnect()
-            currentUrl = java.net.URI(currentUrl).resolve(location).toString()
+            currentUrl = URI(currentUrl).resolve(location).toString()
             redirects++
             continue
         }
@@ -84,7 +89,7 @@ val downloadKiwiModel by tasks.registering {
             from(tarTree(resources.gzip(archiveFile))) {
                 include("**/*")
                 eachFile {
-                    relativePath = org.gradle.api.file.RelativePath(true, name)
+                    relativePath = RelativePath(true, name)
                 }
                 includeEmptyDirs = false
             }
