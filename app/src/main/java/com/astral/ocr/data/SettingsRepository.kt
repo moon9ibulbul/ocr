@@ -35,6 +35,7 @@ class SettingsRepository(private val context: Context) {
         val legendOverride = stringPreferencesKey("legend_override")
         val fallbackModel = stringPreferencesKey("fallback_model")
         val customApiEndpoint = stringPreferencesKey("custom_api_endpoint")
+        val koreanSpacingEnabled = booleanPreferencesKey("korean_spacing_enabled")
     }
 
     val apiKey: Flow<String> = context.dataStore.data.map { it[Keys.apiKey].orEmpty() }
@@ -57,6 +58,7 @@ class SettingsRepository(private val context: Context) {
     val comicMode: Flow<String> = context.dataStore.data.map { it[Keys.comicMode] ?: "manhwa" }
     val panelHeaderFormat: Flow<String> = context.dataStore.data.map { it[Keys.panelHeaderFormat].orEmpty().ifBlank { "Panel {num}" } }
     val legendOverride: Flow<String> = context.dataStore.data.map { it[Keys.legendOverride].orEmpty().ifBlank { "default" } }
+    val koreanSpacingEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.koreanSpacingEnabled] ?: false }
 
     suspend fun updateLegendOverride(value: String) {
         context.dataStore.edit { prefs ->
@@ -175,6 +177,12 @@ class SettingsRepository(private val context: Context) {
     suspend fun updateOcrHistory(value: String) {
         context.dataStore.edit { prefs ->
             prefs[Keys.ocrHistory] = value
+        }
+    }
+
+    suspend fun updateKoreanSpacingEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.koreanSpacingEnabled] = enabled
         }
     }
 }

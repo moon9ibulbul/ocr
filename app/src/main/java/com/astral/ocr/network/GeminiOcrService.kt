@@ -55,7 +55,9 @@ class GeminiOcrService(
         comicMode: String = "manhwa",
         legendOverride: String = "default",
         fallbackModel: String = "gpt-5.6-luna",
-        customApiEndpoint: String = ""
+        customApiEndpoint: String = "",
+        koreanSpacingEnabled: Boolean = false,
+        koreanSpacingCorrector: ((String, List<String>) -> String)? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank() || model.isBlank()) {
             return@withContext Result.failure(IllegalStateException("API key dan model harus diisi pada pengaturan."))
@@ -155,12 +157,19 @@ class GeminiOcrService(
         }
 
         val merged = mergeSegments(segmentResults)
+        val legendPrefixes = listOf(legendBubbleRound, legendBubbleSquare, customLegend, legendOutside)
         val finalResult = applyLegendOverride(
             merged,
             legendOverride,
-            listOf(legendBubbleRound, legendBubbleSquare, customLegend, legendOutside)
+            legendPrefixes
         )
-        Result.success(finalResult)
+        val postProcessedResult = if (koreanSpacingEnabled && koreanSpacingCorrector != null && finalResult.isNotBlank()) {
+            onProgress("Memperbaiki spasi Korea (offline)...")
+            koreanSpacingCorrector(finalResult, legendPrefixes)
+        } else {
+            finalResult
+        }
+        Result.success(postProcessedResult)
     }
 
     private fun applyLegendOverride(

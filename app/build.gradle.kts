@@ -1,7 +1,91 @@
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URI
+import org.gradle.api.file.RelativePath
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.serialization")
+}
+
+val kiwiVersion = "0.25.0"
+val kiwiAarFile = layout.projectDirectory.file("libs/kiwi-android-v$kiwiVersion.aar").asFile
+val kiwiModelArchive = layout.buildDirectory.file("kiwi-cache/kiwi_model_v${kiwiVersion}_base.tgz")
+val kiwiAssetsDir = layout.buildDirectory.dir("generated/kiwiAssets")
+
+fun downloadKiwiArtifactIfMissing(url: String, destination: File) {
+    if (destination.exists() && destination.length() > 0L) return
+    destination.parentFile?.mkdirs()
+    val tempFile = File(destination.parentFile, "${destination.name}.tmp")
+    var currentUrl = url
+    var redirects = 0
+    while (redirects < 10) {
+        val connection = URI(currentUrl).toURL().openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = true
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 120_000
+        connection.setRequestProperty("User-Agent", "AstralOCR-Gradle")
+        val status = connection.responseCode
+        if (status in listOf(301, 302, 303, 307, 308)) {
+            val location = connection.getHeaderField("Location")
+                ?: error("Redirect without Location header for $currentUrl")
+            connection.disconnect()
+            currentUrl = URI(currentUrl).resolve(location).toString()
+            redirects++
+            continue
+        }
+        if (status !in 200..299) {
+            connection.disconnect()
+            error("Failed to download $currentUrl (HTTP $status)")
+        }
+        connection.inputStream.use { input ->
+            tempFile.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        }
+        connection.disconnect()
+        break
+    }
+    if (tempFile.exists()) {
+        if (!tempFile.renameTo(destination)) {
+            tempFile.copyTo(destination, overwrite = true)
+            tempFile.delete()
+        }
+    }
+}
+
+downloadKiwiArtifactIfMissing(
+    "https://github.com/bab2min/Kiwi/releases/download/v$kiwiVersion/kiwi-android-v$kiwiVersion.aar",
+    kiwiAarFile
+)
+
+val downloadKiwiModel by tasks.registering {
+    val archiveFileProvider = kiwiModelArchive
+    val outputDirProvider = kiwiAssetsDir
+    outputs.dir(outputDirProvider)
+    doLast {
+        val archiveFile = archiveFileProvider.get().asFile
+        val modelDir = outputDirProvider.get().asFile.resolve("kiwi_model")
+        if (modelDir.exists() && modelDir.listFiles()?.isNotEmpty() == true) {
+            return@doLast
+        }
+        downloadKiwiArtifactIfMissing(
+            "https://github.com/bab2min/Kiwi/releases/download/v$kiwiVersion/kiwi_model_v${kiwiVersion}_base.tgz",
+            archiveFile
+        )
+        modelDir.mkdirs()
+        copy {
+            from(tarTree(resources.gzip(archiveFile))) {
+                include("**/*")
+                eachFile {
+                    relativePath = RelativePath(true, name)
+                }
+                includeEmptyDirs = false
+            }
+            into(modelDir)
+        }
+    }
 }
 
 android {
@@ -12,11 +96,17 @@ android {
         applicationId = "com.astral.ocr"
         minSdk = 24
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.1.6"
+        versionCode = 5
+        versionName = "1.1.7"
 
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    sourceSets {
+        getByName("main") {
+            assets.srcDir(kiwiAssetsDir)
         }
     }
 
@@ -54,6 +144,10 @@ android {
     }
 }
 
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(downloadKiwiModel)
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
 
@@ -74,6 +168,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
+    implementation(files(kiwiAarFile))
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

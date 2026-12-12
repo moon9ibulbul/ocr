@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.astral.ocr.data.DEFAULT_SEGMENT_HEIGHT
+import com.astral.ocr.data.KoreanSpacingPostProcessor
 import com.astral.ocr.data.MIN_SEGMENT_HEIGHT
 import com.astral.ocr.data.OcrResult
 import com.astral.ocr.data.SettingsRepository
@@ -26,7 +27,8 @@ import kotlin.coroutines.coroutineContext
 class MainViewModel(
     private val context: Context,
     private val settingsRepository: SettingsRepository = SettingsRepository(context),
-    private val geminiOcrService: GeminiOcrService = GeminiOcrService()
+    private val geminiOcrService: GeminiOcrService = GeminiOcrService(),
+    private val koreanSpacingPostProcessor: KoreanSpacingPostProcessor = KoreanSpacingPostProcessor(context)
 ) : ViewModel() {
 
     data class SumopodBalanceState(
@@ -63,7 +65,8 @@ class MainViewModel(
         val includeOutside: Boolean = true,
         val comicMode: String = "manhwa",
         val panelHeaderFormat: String = "Panel {num}",
-        val legendOverride: String = "default"
+        val legendOverride: String = "default",
+        val koreanSpacingEnabled: Boolean = false
     )
 
     private val mutableResults = MutableStateFlow<List<OcrResult>>(emptyList())
@@ -100,6 +103,7 @@ class MainViewModel(
         settingsRepository.legendOverride,
         settingsRepository.fallbackModel,
         settingsRepository.customApiEndpoint,
+        settingsRepository.koreanSpacingEnabled,
         mutableProcessing,
         mutableResults,
         mutableBulkMode,
@@ -127,12 +131,13 @@ class MainViewModel(
         val legendOverrideVal = values[17] as String
         val fallbackModelVal = values[18] as String
         val customApiEndpointVal = values[19] as String
-        val processing = values[20] as Boolean
-        val results = values[21] as List<OcrResult>
-        val bulk = values[22] as Boolean
-        val saved = values[23] as String?
-        val progress = values[24] as String?
-        val sumopodBalanceVal = values[25] as SumopodBalanceState
+        val koreanSpacingEnabledVal = values[20] as Boolean
+        val processing = values[21] as Boolean
+        val results = values[22] as List<OcrResult>
+        val bulk = values[23] as Boolean
+        val saved = values[24] as String?
+        val progress = values[25] as String?
+        val sumopodBalanceVal = values[26] as SumopodBalanceState
 
         val historyList = try {
             kotlinx.serialization.json.Json.decodeFromString<List<com.astral.ocr.data.OcrHistoryItem>>(ocrHistoryStr)
@@ -166,7 +171,8 @@ class MainViewModel(
             includeOutside = includeOutsideVal,
             comicMode = comicModeVal,
             panelHeaderFormat = if (panelHeaderFormatVal.isBlank()) "Panel {num}" else panelHeaderFormatVal,
-            legendOverride = if (legendOverrideVal.isBlank()) "default" else legendOverrideVal
+            legendOverride = if (legendOverrideVal.isBlank()) "default" else legendOverrideVal,
+            koreanSpacingEnabled = koreanSpacingEnabledVal
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, UiState())
 
@@ -323,6 +329,12 @@ class MainViewModel(
         }
     }
 
+    fun updateKoreanSpacingEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.updateKoreanSpacingEnabled(enabled)
+        }
+    }
+
     fun clearHistory() {
         viewModelScope.launch {
             settingsRepository.updateOcrHistory("[]")
@@ -426,7 +438,9 @@ class MainViewModel(
                     comicMode = uiState.value.comicMode,
                     legendOverride = uiState.value.legendOverride,
                     fallbackModel = uiState.value.fallbackModel,
-                    customApiEndpoint = uiState.value.customApiEndpoint
+                    customApiEndpoint = uiState.value.customApiEndpoint,
+                    koreanSpacingEnabled = uiState.value.koreanSpacingEnabled,
+                    koreanSpacingCorrector = koreanSpacingPostProcessor::correctSpacing
                 )
                 result.fold(
                     onSuccess = { text ->
@@ -448,6 +462,11 @@ class MainViewModel(
             mutableProcessing.value = false
             processingJob = null
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        koreanSpacingPostProcessor.close()
     }
 }
 
