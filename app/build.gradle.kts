@@ -183,7 +183,7 @@ dependencies {
 
     "cloudImplementation"("com.squareup.okhttp3:okhttp:4.12.0")
     "cloudImplementation"("com.squareup.okhttp3:logging-interceptor:4.12.0")
-    "localImplementation"("com.microsoft.onnxruntime:onnxruntime-android:1.18.0")
+    "localImplementation"("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
