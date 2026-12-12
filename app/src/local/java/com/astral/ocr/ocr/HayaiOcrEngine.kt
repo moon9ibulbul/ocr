@@ -217,9 +217,8 @@ class HayaiOcrEngine(private val modelManager: LocalModelManager) {
                 longArrayOf(KV_LAYERS_X2, 1L, KV_HEADS, 0L, KV_HEAD_DIM)
             )
 
-            var result: OrtSession.Result? = null
             try {
-                result = dSession.run(
+                dSession.run(
                     mapOf(
                         "vision" to visionTensor,
                         "tokens" to tokensTensor,
@@ -228,12 +227,12 @@ class HayaiOcrEngine(private val modelManager: LocalModelManager) {
                         "mask" to maskTensor,
                         "past" to emptyPastTensor
                     )
-                )
-                nextToken = argmaxLogits(result[0] as OnnxTensor)
-                pastBuffer = copyFloatBuffer(result[1] as OnnxTensor)
-                pastLen = prefillSeqLen
+                ).use { res ->
+                    nextToken = argmaxLogits(res[0] as OnnxTensor)
+                    pastBuffer = copyFloatBuffer(res[1] as OnnxTensor)
+                    pastLen = prefillSeqLen
+                }
             } finally {
-                try { result?.close() } catch (_: Exception) {}
                 visionTensor.close()
                 tokensTensor.close()
                 cosTensor.close()
@@ -284,9 +283,8 @@ class HayaiOcrEngine(private val modelManager: LocalModelManager) {
                     longArrayOf(KV_LAYERS_X2, 1L, KV_HEADS, pastLen.toLong(), KV_HEAD_DIM)
                 )
 
-                var result: OrtSession.Result? = null
                 try {
-                    result = dSession.run(
+                    dSession.run(
                         mapOf(
                             "vision" to emptyVisionTensor,
                             "tokens" to tokensTensor,
@@ -295,12 +293,12 @@ class HayaiOcrEngine(private val modelManager: LocalModelManager) {
                             "mask" to maskTensor,
                             "past" to pastTensor
                         )
-                    )
-                    nextToken = argmaxLogits(result[0] as OnnxTensor)
-                    pastBuffer = copyFloatBuffer(result[1] as OnnxTensor)
-                    pastLen += 1
+                    ).use { res ->
+                        nextToken = argmaxLogits(res[0] as OnnxTensor)
+                        pastBuffer = copyFloatBuffer(res[1] as OnnxTensor)
+                        pastLen += 1
+                    }
                 } finally {
-                    try { result?.close() } catch (_: Exception) {}
                     tokensTensor.close()
                     cosTensor.close()
                     sinTensor.close()

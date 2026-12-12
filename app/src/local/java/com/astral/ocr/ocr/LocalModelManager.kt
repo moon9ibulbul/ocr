@@ -189,8 +189,11 @@ class LocalModelManager(private val context: Context) {
                 }
             }
 
-            val fileLength = connection.contentLengthLong
-            BufferedInputStream(connection.inputStream).use { input ->
+            val activeConnection = connection
+                ?: return Result.failure(IllegalStateException("Koneksi unduhan tidak tersedia untuk ${destination.name}."))
+
+            val fileLength = activeConnection.contentLengthLong
+            BufferedInputStream(activeConnection.inputStream).use { input ->
                 FileOutputStream(tmpFile).use { output ->
                     val buffer = ByteArray(16 * 1024)
                     var totalRead = 0L
@@ -212,7 +215,7 @@ class LocalModelManager(private val context: Context) {
                     output.flush()
                 }
             }
-            connection.disconnect()
+            activeConnection.disconnect()
 
             if (destination.exists()) {
                 destination.delete()
