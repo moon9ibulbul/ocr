@@ -34,12 +34,14 @@ class SettingsRepository(private val context: Context) {
         val panelHeaderFormat = stringPreferencesKey("panel_header_format")
         val legendOverride = stringPreferencesKey("legend_override")
         val fallbackModel = stringPreferencesKey("fallback_model")
+        val customApiEndpoint = stringPreferencesKey("custom_api_endpoint")
     }
 
     val apiKey: Flow<String> = context.dataStore.data.map { it[Keys.apiKey].orEmpty() }
     val model: Flow<String> = context.dataStore.data.map { it[Keys.model].orEmpty() }
     val fallbackModel: Flow<String> = context.dataStore.data.map { it[Keys.fallbackModel].orEmpty().ifBlank { "gpt-5.6-luna" } }
     val apiProvider: Flow<String> = context.dataStore.data.map { it[Keys.apiProvider] ?: "gemini" }
+    val customApiEndpoint: Flow<String> = context.dataStore.data.map { it[Keys.customApiEndpoint].orEmpty() }
     val sliceEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.sliceEnabled] ?: true }
     val sliceHeight: Flow<Int> = context.dataStore.data.map { it[Keys.sliceHeight] ?: DEFAULT_SEGMENT_HEIGHT }
     val customLegend: Flow<String> = context.dataStore.data.map { it[Keys.customLegend].orEmpty().ifBlank { "//" } }
@@ -125,6 +127,12 @@ class SettingsRepository(private val context: Context) {
     suspend fun updateApiProvider(value: String) {
         context.dataStore.edit { prefs ->
             prefs[Keys.apiProvider] = value
+        }
+    }
+
+    suspend fun updateCustomApiEndpoint(value: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.customApiEndpoint] = value
         }
     }
 
