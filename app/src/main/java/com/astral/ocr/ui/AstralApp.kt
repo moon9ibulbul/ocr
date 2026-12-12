@@ -143,6 +143,7 @@ fun AstralApp(
                         onComicModeChanged = viewModel::updateComicMode,
                         onPanelHeaderFormatChanged = viewModel::updatePanelHeaderFormat,
                         onLegendOverrideChanged = viewModel::updateLegendOverride,
+                        onKoreanSpacingEnabledChanged = viewModel::updateKoreanSpacingEnabled,
                         onClearHistory = viewModel::clearHistory,
                         onSaveHistoryItem = { filename, content ->
                             createDocument(filename) { uri ->

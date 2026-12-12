@@ -30,7 +30,8 @@ data class SettingsData(
     val panelHeaderFormat: String = "Panel {num}",
     val legendOverride: String = "default",
     val fallbackModel: String = "gpt-5.6-luna",
-    val customApiEndpoint: String = ""
+    val customApiEndpoint: String = "",
+    val koreanSpacingEnabled: Boolean = false
 )
 
 class SettingsRepository {
@@ -60,6 +61,7 @@ class SettingsRepository {
     val panelHeaderFormat: Flow<String> = _settings.map { it.panelHeaderFormat }
     val legendOverride: Flow<String> = _settings.map { it.legendOverride }
     val fallbackModel: Flow<String> = _settings.map { it.fallbackModel }
+    val koreanSpacingEnabled: Flow<Boolean> = _settings.map { it.koreanSpacingEnabled }
 
     private fun loadSettings(): SettingsData {
         return try {
@@ -199,6 +201,12 @@ class SettingsRepository {
 
     suspend fun updateLegendOverride(value: String) {
         val newSettings = _settings.value.copy(legendOverride = value)
+        _settings.value = newSettings
+        saveSettings(newSettings)
+    }
+
+    suspend fun updateKoreanSpacingEnabled(enabled: Boolean) {
+        val newSettings = _settings.value.copy(koreanSpacingEnabled = enabled)
         _settings.value = newSettings
         saveSettings(newSettings)
     }

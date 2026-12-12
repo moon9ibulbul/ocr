@@ -1207,6 +1207,48 @@ fun SettingsScreen(
             }
         }
 
+        // OFFLINE POST-PROCESSING CONFIGURATION
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF14143C).copy(alpha = 0.85f)),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Post-Processing (Offline)",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = StellarPink
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                        Text("Auto Koreksi Spasi Korea (Kiwi)", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Memperbaiki hasil OCR Korea yang dempet/tanpa spasi secara otomatis menggunakan Kiwi. Berjalan 100% offline di perangkat (bukan diproses AI).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.6f)
+                        )
+                    }
+                    Switch(
+                        checked = uiState.koreanSpacingEnabled,
+                        onCheckedChange = viewModel::updateKoreanSpacingEnabled,
+                        colors = SwitchDefaults.colors(checkedThumbColor = AuroraCyan, checkedTrackColor = CosmicPurple)
+                    )
+                }
+
+                Text(
+                    text = "Khusus bahasa Korea (Hangul) saja. Nonaktif secara bawaan karena teks dempet jarang terjadi.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AuroraCyan
+                )
+            }
+        }
+
         // HISTORY CONFIGURATION / VIEW
         Card(
             modifier = Modifier.fillMaxWidth(),

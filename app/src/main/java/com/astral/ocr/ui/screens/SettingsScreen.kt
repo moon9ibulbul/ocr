@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -84,6 +85,7 @@ fun SettingsScreen(
     onComicModeChanged: (String) -> Unit,
     onPanelHeaderFormatChanged: (String) -> Unit,
     onLegendOverrideChanged: (String) -> Unit,
+    onKoreanSpacingEnabledChanged: (Boolean) -> Unit,
     onClearHistory: () -> Unit,
     onSaveHistoryItem: (String, String) -> Unit
 ) {
@@ -106,6 +108,7 @@ fun SettingsScreen(
     val comicModeState = remember(uiState.comicMode) { mutableStateOf(uiState.comicMode) }
     val panelHeaderFormatState = remember(uiState.panelHeaderFormat) { mutableStateOf(uiState.panelHeaderFormat) }
     val legendOverrideState = remember(uiState.legendOverride) { mutableStateOf(uiState.legendOverride) }
+    val koreanSpacingEnabledState = remember(uiState.koreanSpacingEnabled) { mutableStateOf(uiState.koreanSpacingEnabled) }
 
     var apiKeyVisible by remember { mutableStateOf(false) }
 
@@ -598,6 +601,48 @@ fun SettingsScreen(
             }
         }
 
+        // 4.5. POST-PROCESSING OFFLINE CARD
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(imageVector = Icons.Default.Spellcheck, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Post-Processing (Offline)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Auto Koreksi Spasi Korea (Kiwi)", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Memperbaiki hasil OCR Korea yang dempet/tanpa spasi secara otomatis menggunakan Kiwi. Berjalan 100% offline di perangkat (bukan diproses AI).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = koreanSpacingEnabledState.value,
+                        onCheckedChange = { koreanSpacingEnabledState.value = it }
+                    )
+                }
+
+                Text(
+                    text = "Khusus bahasa Korea (Hangul) saja. Nonaktif secara bawaan karena teks dempet jarang terjadi.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
         Button(
             onClick = {
                 onApiKeyChanged(apiKeyState.value)
@@ -622,6 +667,7 @@ fun SettingsScreen(
                 onComicModeChanged(comicModeState.value)
                 onPanelHeaderFormatChanged(panelHeaderFormatState.value)
                 onLegendOverrideChanged(legendOverrideState.value)
+                onKoreanSpacingEnabledChanged(koreanSpacingEnabledState.value)
                 onBack()
             },
             modifier = Modifier.fillMaxWidth()
