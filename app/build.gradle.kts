@@ -104,6 +104,19 @@ android {
         }
     }
 
+    flavorDimensions += "mode"
+    productFlavors {
+        create("cloud") {
+            dimension = "mode"
+        }
+        create("local") {
+            dimension = "mode"
+            applicationId = "com.astral.ocr.local"
+            versionCode = 1
+            versionName = "1.0.0"
+        }
+    }
+
     sourceSets {
         getByName("main") {
             assets.srcDir(kiwiAssetsDir)
@@ -165,10 +178,12 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.7.7")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("io.coil-kt:coil-compose:2.6.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     implementation(files(kiwiAarFile))
+
+    "cloudImplementation"("com.squareup.okhttp3:okhttp:4.12.0")
+    "cloudImplementation"("com.squareup.okhttp3:logging-interceptor:4.12.0")
+    "localImplementation"("com.microsoft.onnxruntime:onnxruntime-android:1.18.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
