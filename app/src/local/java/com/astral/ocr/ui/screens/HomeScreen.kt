@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.astral.ocr.MainViewModel
 import com.astral.ocr.data.OcrResult
 import com.astral.ocr.data.formatCombinedResults
+import com.astral.ocr.ocr.LocalOcrModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,6 +57,21 @@ fun HomeScreen(
     onSaveResult: (String, String) -> Unit,
     onCancelProcessing: () -> Unit
 ) {
+    val activeModelLabel = if (uiState.selectedOcrModel == LocalOcrModel.ML_KIT) {
+        "${uiState.selectedOcrModel.displayName} (${uiState.mlKitScript.displayName})"
+    } else {
+        uiState.selectedOcrModel.displayName
+    }
+
+    val missingModelDescription = when (uiState.selectedOcrModel) {
+        LocalOcrModel.HAYAI ->
+            "Unduh model Detector (v4-s INT8) dan Hayai OCR (Vision, Decoder, Tokenizer) agar OCR dapat berjalan 100% offline."
+        LocalOcrModel.PPOCR_V6_SMALL ->
+            "Unduh model Detector (v4-s INT8) dan PP-OCRv6 Small (manga_det, manga_rec, kamus) agar OCR dapat berjalan 100% offline."
+        LocalOcrModel.ML_KIT ->
+            "Unduh model Detector (v4-s INT8) untuk deteksi area teks. Model OCR ML Kit sudah tertanam offline di aplikasi."
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -76,9 +92,9 @@ fun HomeScreen(
                 ) {
                     Text(
                         text = if (uiState.modelState.isDownloading) {
-                            "Mengunduh Model OCR Lokal..."
+                            "Mengunduh Model ${uiState.selectedOcrModel.displayName}..."
                         } else {
-                            "Model OCR Lokal Belum Lengkap"
+                            "Model ${uiState.selectedOcrModel.displayName} Belum Lengkap"
                         },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
@@ -100,7 +116,7 @@ fun HomeScreen(
                         }
                     } else {
                         Text(
-                            text = "Unduh model Detector (v4-s INT8) dan Hayai OCR (Vision, Decoder, Tokenizer) agar OCR dapat berjalan 100% offline.",
+                            text = missingModelDescription,
                             style = MaterialTheme.typography.bodySmall
                         )
                         Button(
@@ -110,12 +126,18 @@ fun HomeScreen(
                         ) {
                             Icon(imageVector = Icons.Default.CloudDownload, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Unduh Model Lokal")
+                            Text("Unduh Model")
                         }
                     }
                 }
             }
         }
+
+        Text(
+            text = "Model aktif: $activeModelLabel",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         Button(
             onClick = onPickMultiple,

@@ -1,5 +1,7 @@
 package com.astral.ocr.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -21,20 +24,21 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -48,6 +52,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.astral.ocr.MainViewModel
 import com.astral.ocr.ocr.HayaiOcrEngine
+import com.astral.ocr.ocr.LocalOcrModel
+import com.astral.ocr.ocr.MlKitScript
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,6 +62,8 @@ fun SettingsScreen(
     uiState: MainViewModel.UiState,
     paddingValues: PaddingValues,
     onBack: () -> Unit,
+    onSelectedOcrModelChanged: (LocalOcrModel) -> Unit,
+    onMlKitScriptChanged: (MlKitScript) -> Unit,
     onLegendDialogChanged: (String) -> Unit,
     onLegendOutsideChanged: (String) -> Unit,
     onIncludeDialogChanged: (Boolean) -> Unit,
@@ -63,7 +71,6 @@ fun SettingsScreen(
     onLegendOverrideChanged: (String) -> Unit,
     onPanelHeaderFormatChanged: (String) -> Unit,
     onMaxPatchesChanged: (Int) -> Unit,
-    onKoreanSpacingEnabledChanged: (Boolean) -> Unit,
     onDownloadModels: (Boolean) -> Unit,
     onCancelDownload: () -> Unit,
     onDeleteModels: () -> Unit,
@@ -77,7 +84,9 @@ fun SettingsScreen(
     val legendOverrideState = remember(uiState.legendOverride) { mutableStateOf(uiState.legendOverride) }
     val panelHeaderFormatState = remember(uiState.panelHeaderFormat) { mutableStateOf(uiState.panelHeaderFormat) }
     val maxPatchesState = remember(uiState.maxPatches) { mutableStateOf(uiState.maxPatches.toString()) }
-    val koreanSpacingEnabledState = remember(uiState.koreanSpacingEnabled) { mutableStateOf(uiState.koreanSpacingEnabled) }
+    val mlKitScriptState = remember(uiState.mlKitScript) { mutableStateOf(uiState.mlKitScript) }
+
+    val canSwitchModel = !uiState.isProcessing && !uiState.modelState.isDownloading
 
     Column(
         modifier = Modifier
@@ -96,7 +105,7 @@ fun SettingsScreen(
             }
         )
 
-        // 1. MODEL OCR LOKAL (ONNX) CARD
+        // 1. MODEL OCR LOKAL CARD (OVERHAULED FOR MULTI-MODEL SELECTION)
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
@@ -115,11 +124,145 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Model OCR Lokal (ONNX)",
+                        text = "Model OCR Lokal",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                 }
+
+                Text(
+                    text = "Pilih Engine OCR:",
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LocalOcrModel.entries.forEach { model ->
+                        val isSelected = uiState.selectedOcrModel == model
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = canSwitchModel) {
+                                    onSelectedOcrModelChanged(model)
+                                },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            } else {
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
+                            },
+                            border = BorderStroke(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                }
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = isSelected,
+                                    onClick = {
+                                        if (canSwitchModel) {
+                                            onSelectedOcrModelChanged(model)
+                                        }
+                                    },
+                                    enabled = canSwitchModel
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = model.displayName,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = model.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Model-specific configuration section
+                when (uiState.selectedOcrModel) {
+                    LocalOcrModel.HAYAI -> {
+                        OutlinedTextField(
+                            value = maxPatchesState.value,
+                            onValueChange = { input ->
+                                maxPatchesState.value = input.filter { it.isDigit() }
+                            },
+                            label = { Text("Maks Patch (Hayai OCR)") },
+                            placeholder = { Text(HayaiOcrEngine.DEFAULT_MAX_PATCHES.toString()) },
+                            supportingText = {
+                                Text("Default: ${HayaiOcrEngine.DEFAULT_MAX_PATCHES} (rentang ${HayaiOcrEngine.MIN_MAX_PATCHES}–${HayaiOcrEngine.MAX_MAX_PATCHES}). Nilai lebih besar meningkatkan ketajaman teks kecil namun lebih lambat.")
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true
+                        )
+                    }
+
+                    LocalOcrModel.PPOCR_V6_SMALL -> {
+                        Text(
+                            text = "Alur kerja: Detector v4-s INT8 mendeteksi bubble/area teks, lalu manga_det memecah per baris, dibaca oleh PP-OCRv6 Small, dan disatukan kembali.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    LocalOcrModel.ML_KIT -> {
+                        Text(
+                            text = "Bahasa / Aksara ML Kit:",
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MlKitScript.entries.chunked(2).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowItems.forEach { script ->
+                                        Button(
+                                            onClick = { mlKitScriptState.value = script },
+                                            modifier = Modifier.weight(1f),
+                                            colors = if (mlKitScriptState.value == script) {
+                                                ButtonDefaults.buttonColors()
+                                            } else {
+                                                ButtonDefaults.filledTonalButtonColors()
+                                            }
+                                        ) {
+                                            Text(script.displayName)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            text = "Model OCR ML Kit sudah tertanam offline di aplikasi. Hanya membutuhkan Detector v4-s INT8 untuk deteksi bubble/area teks.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+
+                Text(
+                    text = "Berkas Model (${uiState.selectedOcrModel.displayName}):",
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodyMedium
+                )
 
                 uiState.modelState.statuses.forEach { status ->
                     Row(
@@ -147,6 +290,29 @@ fun SettingsScreen(
                             } else {
                                 MaterialTheme.colorScheme.error
                             },
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                if (uiState.selectedOcrModel == LocalOcrModel.ML_KIT) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Google ML Kit Text Recognition",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Tertanam (Siap)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -191,21 +357,6 @@ fun SettingsScreen(
                         }
                     }
                 }
-
-                OutlinedTextField(
-                    value = maxPatchesState.value,
-                    onValueChange = { input ->
-                        maxPatchesState.value = input.filter { it.isDigit() }
-                    },
-                    label = { Text("Maks Patch (Hayai OCR)") },
-                    placeholder = { Text(HayaiOcrEngine.DEFAULT_MAX_PATCHES.toString()) },
-                    supportingText = {
-                        Text("Default: ${HayaiOcrEngine.DEFAULT_MAX_PATCHES} (rentang ${HayaiOcrEngine.MIN_MAX_PATCHES}–${HayaiOcrEngine.MAX_MAX_PATCHES}). Nilai lebih besar meningkatkan ketajaman teks kecil namun lebih lambat.")
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true
-                )
             }
         }
 
@@ -362,71 +513,19 @@ fun SettingsScreen(
             }
         }
 
-        // 4. POST-PROCESSING OFFLINE CARD (KIWI DEFAULT ON)
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-            )
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Spellcheck,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Post-Processing (Offline)",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("Auto Koreksi Spasi Korea (Kiwi)", fontWeight = FontWeight.SemiBold)
-                        Text(
-                            text = "Memperbaiki hasil OCR Korea yang dempet/tanpa spasi secara otomatis menggunakan Kiwi. Berjalan 100% offline di perangkat.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = koreanSpacingEnabledState.value,
-                        onCheckedChange = { koreanSpacingEnabledState.value = it }
-                    )
-                }
-
-                Text(
-                    text = "Khusus bahasa Korea (Hangul) saja. Aktif secara bawaan pada versi lokal.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-
         Button(
             onClick = {
                 val parsedMaxPatches = maxPatchesState.value.toIntOrNull()
                     ?.coerceIn(HayaiOcrEngine.MIN_MAX_PATCHES, HayaiOcrEngine.MAX_MAX_PATCHES)
                     ?: HayaiOcrEngine.DEFAULT_MAX_PATCHES
                 onMaxPatchesChanged(parsedMaxPatches)
+                onMlKitScriptChanged(mlKitScriptState.value)
                 onLegendDialogChanged(legendDialogState.value)
                 onLegendOutsideChanged(legendOutsideState.value)
                 onIncludeDialogChanged(includeDialogState.value)
                 onIncludeOutsideChanged(includeOutsideState.value)
                 onLegendOverrideChanged(legendOverrideState.value)
                 onPanelHeaderFormatChanged(panelHeaderFormatState.value)
-                onKoreanSpacingEnabledChanged(koreanSpacingEnabledState.value)
                 onBack()
             },
             modifier = Modifier.fillMaxWidth()
@@ -434,7 +533,7 @@ fun SettingsScreen(
             Text("Simpan Pengaturan")
         }
 
-        // 5. RIWAYAT OCR SECTION
+        // 4. RIWAYAT OCR SECTION
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(

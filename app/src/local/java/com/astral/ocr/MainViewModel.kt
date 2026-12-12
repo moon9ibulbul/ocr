@@ -14,7 +14,9 @@ import com.astral.ocr.data.formatCombinedResults
 import com.astral.ocr.ocr.HayaiOcrEngine
 import com.astral.ocr.ocr.LocalModelManager
 import com.astral.ocr.ocr.LocalModelStatus
+import com.astral.ocr.ocr.LocalOcrModel
 import com.astral.ocr.ocr.LocalOcrService
+import com.astral.ocr.ocr.MlKitScript
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.ensureActive
@@ -43,11 +45,20 @@ class MainViewModel(
         val statusMessage: String? = null
     )
 
+    private data class DownloadOverlay(
+        val isDownloading: Boolean = false,
+        val progress: Float = 0f,
+        val statusMessage: String? = null,
+        val refreshVersion: Long = 0L
+    )
+
     data class UiState(
         val isProcessing: Boolean = false,
         val results: List<OcrResult> = emptyList(),
         val lastSavedPath: String? = null,
         val progressMessage: String? = null,
+        val selectedOcrModel: LocalOcrModel = LocalOcrModel.HAYAI,
+        val mlKitScript: MlKitScript = MlKitScript.KOREAN,
         val legendDialog: String = "()",
         val legendOutside: String = "''",
         val includeDialog: Boolean = true,
@@ -55,7 +66,6 @@ class MainViewModel(
         val legendOverride: String = "default",
         val panelHeaderFormat: String = "Panel {num}",
         val maxPatches: Int = HayaiOcrEngine.DEFAULT_MAX_PATCHES,
-        val koreanSpacingEnabled: Boolean = true,
         val ocrHistory: List<OcrHistoryItem> = emptyList(),
         val modelState: ModelDownloadState = ModelDownloadState()
     )
@@ -64,7 +74,7 @@ class MainViewModel(
     private val mutableProcessing = MutableStateFlow(false)
     private val mutableLastSavedPath = MutableStateFlow<String?>(null)
     private val mutableProgress = MutableStateFlow<String?>(null)
-    private val mutableModelState = MutableStateFlow(readModelState())
+    private val mutableDownloadOverlay = MutableStateFlow(DownloadOverlay())
 
     private var processingJob: Job? = null
     private var downloadJob: Job? = null
@@ -77,6 +87,8 @@ class MainViewModel(
 
     @Suppress("UNCHECKED_CAST")
     val uiState: StateFlow<UiState> = combine(
+        settingsRepository.selectedOcrModel,
+        settingsRepository.mlKitScript,
         settingsRepository.legendDialog,
         settingsRepository.legendOutside,
         settingsRepository.includeDialog,
@@ -84,28 +96,28 @@ class MainViewModel(
         settingsRepository.legendOverride,
         settingsRepository.panelHeaderFormat,
         settingsRepository.maxPatches,
-        settingsRepository.koreanSpacingEnabled,
         settingsRepository.ocrHistory,
         mutableProcessing,
         mutableResults,
         mutableLastSavedPath,
         mutableProgress,
-        mutableModelState
+        mutableDownloadOverlay
     ) { values ->
-        val legendDialog = values[0] as String
-        val legendOutside = values[1] as String
-        val includeDialog = values[2] as Boolean
-        val includeOutside = values[3] as Boolean
-        val legendOverride = values[4] as String
-        val panelHeaderFormat = values[5] as String
-        val maxPatches = values[6] as Int
-        val koreanSpacingEnabled = values[7] as Boolean
-        val ocrHistoryStr = values[8] as String
-        val processing = values[9] as Boolean
-        val results = values[10] as List<OcrResult>
-        val saved = values[11] as String?
-        val progress = values[12] as String?
-        val modelState = values[13] as ModelDownloadState
+        val selectedOcrModel = values[0] as LocalOcrModel
+        val mlKitScript = values[1] as MlKitScript
+        val legendDialog = values[2] as String
+        val legendOutside = values[3] as String
+        val includeDialog = values[4] as Boolean
+        val includeOutside = values[5] as Boolean
+        val legendOverride = values[6] as String
+        val panelHeaderFormat = values[7] as String
+        val maxPatches = values[8] as Int
+        val ocrHistoryStr = values[9] as String
+        val processing = values[10] as Boolean
+        val results = values[11] as List<OcrResult>
+        val saved = values[12] as String?
+        val progress = values[13] as String?
+        val downloadOverlay = values[14] as DownloadOverlay
 
         val historyList = try {
             kotlinx.serialization.json.Json.decodeFromString<List<OcrHistoryItem>>(ocrHistoryStr)
@@ -113,11 +125,15 @@ class MainViewModel(
             emptyList()
         }
 
+        val modelState = buildModelState(selectedOcrModel, downloadOverlay)
+
         UiState(
             isProcessing = processing,
             results = results,
             lastSavedPath = saved,
             progressMessage = progress,
+            selectedOcrModel = selectedOcrModel,
+            mlKitScript = mlKitScript,
             legendDialog = if (legendDialog.isBlank()) "()" else legendDialog,
             legendOutside = if (legendOutside.isBlank()) "''" else legendOutside,
             includeDialog = includeDialog,
@@ -125,53 +141,70 @@ class MainViewModel(
             legendOverride = if (legendOverride.isBlank()) "default" else legendOverride,
             panelHeaderFormat = if (panelHeaderFormat.isBlank()) "Panel {num}" else panelHeaderFormat,
             maxPatches = maxPatches.coerceIn(HayaiOcrEngine.MIN_MAX_PATCHES, HayaiOcrEngine.MAX_MAX_PATCHES),
-            koreanSpacingEnabled = koreanSpacingEnabled,
             ocrHistory = historyList,
             modelState = modelState
         )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, UiState(modelState = readModelState()))
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        UiState(modelState = buildModelState(LocalOcrModel.HAYAI, DownloadOverlay()))
+    )
 
     var onImagePickedCallback: ((Uri?) -> Unit)? = null
     var onMultipleImagesPickedCallback: ((List<Uri>) -> Unit)? = null
     var onDocumentCreatedCallback: ((Uri?) -> Unit)? = null
 
-    private fun readModelState(
-        isDownloading: Boolean = false,
-        progress: Float = 0f,
-        statusMessage: String? = null
+    private fun buildModelState(
+        model: LocalOcrModel,
+        overlay: DownloadOverlay
     ): ModelDownloadState {
-        val statuses = modelManager.getStatuses()
+        val statuses = modelManager.getStatuses(model)
         return ModelDownloadState(
             statuses = statuses,
             allAvailable = statuses.all { it.isDownloaded },
+            isDownloading = overlay.isDownloading,
+            progress = overlay.progress,
+            statusMessage = overlay.statusMessage
+        )
+    }
+
+    private fun updateDownloadOverlay(
+        isDownloading: Boolean,
+        progress: Float,
+        statusMessage: String?
+    ) {
+        val prev = mutableDownloadOverlay.value
+        mutableDownloadOverlay.value = DownloadOverlay(
             isDownloading = isDownloading,
             progress = progress,
-            statusMessage = statusMessage
+            statusMessage = statusMessage,
+            refreshVersion = prev.refreshVersion + 1L
         )
     }
 
     fun refreshModelStatus() {
-        mutableModelState.value = readModelState(
-            isDownloading = mutableModelState.value.isDownloading,
-            progress = mutableModelState.value.progress,
-            statusMessage = mutableModelState.value.statusMessage
-        )
+        val prev = mutableDownloadOverlay.value
+        mutableDownloadOverlay.value = prev.copy(refreshVersion = prev.refreshVersion + 1L)
     }
 
     fun downloadModels(forceRedownload: Boolean = false) {
-        if (mutableModelState.value.isDownloading) return
+        if (mutableDownloadOverlay.value.isDownloading) return
+        val activeModel = uiState.value.selectedOcrModel
         downloadJob?.cancel()
         downloadJob = viewModelScope.launch {
             if (forceRedownload) {
                 localOcrService.close()
             }
-            mutableModelState.value = readModelState(
+            updateDownloadOverlay(
                 isDownloading = true,
                 progress = 0f,
-                statusMessage = "Menyiapkan unduhan model..."
+                statusMessage = "Menyiapkan unduhan model ${activeModel.displayName}..."
             )
-            val result = modelManager.downloadMissingModels(forceRedownload = forceRedownload) { message, progress ->
-                mutableModelState.value = readModelState(
+            val result = modelManager.downloadMissingModels(
+                model = activeModel,
+                forceRedownload = forceRedownload
+            ) { message, progress ->
+                updateDownloadOverlay(
                     isDownloading = true,
                     progress = progress,
                     statusMessage = message
@@ -179,15 +212,15 @@ class MainViewModel(
             }
             result.fold(
                 onSuccess = {
-                    mutableModelState.value = readModelState(
+                    updateDownloadOverlay(
                         isDownloading = false,
                         progress = 1f,
                         statusMessage = null
                     )
-                    notifications.emit("Semua model lokal siap digunakan.")
+                    notifications.emit("Model ${activeModel.displayName} siap digunakan.")
                 },
                 onFailure = { ex ->
-                    mutableModelState.value = readModelState(
+                    updateDownloadOverlay(
                         isDownloading = false,
                         progress = 0f,
                         statusMessage = null
@@ -201,17 +234,27 @@ class MainViewModel(
     fun cancelDownload() {
         downloadJob?.cancel()
         downloadJob = null
-        mutableModelState.value = readModelState(isDownloading = false, progress = 0f, statusMessage = null)
+        updateDownloadOverlay(isDownloading = false, progress = 0f, statusMessage = null)
     }
 
     fun deleteModels() {
-        if (mutableModelState.value.isDownloading || mutableProcessing.value) return
+        if (mutableDownloadOverlay.value.isDownloading || mutableProcessing.value) return
+        val activeModel = uiState.value.selectedOcrModel
         localOcrService.close()
-        modelManager.deleteAllModels()
-        mutableModelState.value = readModelState(isDownloading = false, progress = 0f, statusMessage = null)
+        modelManager.deleteModels(activeModel)
+        updateDownloadOverlay(isDownloading = false, progress = 0f, statusMessage = null)
         viewModelScope.launch {
-            notifications.emit("Model lokal telah dihapus.")
+            notifications.emit("Berkas model untuk ${activeModel.displayName} telah dihapus.")
         }
+    }
+
+    fun updateSelectedOcrModel(model: LocalOcrModel) {
+        if (mutableDownloadOverlay.value.isDownloading || mutableProcessing.value) return
+        viewModelScope.launch { settingsRepository.updateSelectedOcrModel(model) }
+    }
+
+    fun updateMlKitScript(script: MlKitScript) {
+        viewModelScope.launch { settingsRepository.updateMlKitScript(script) }
     }
 
     fun updateLegendDialog(value: String) {
@@ -240,10 +283,6 @@ class MainViewModel(
 
     fun updateMaxPatches(value: Int) {
         viewModelScope.launch { settingsRepository.updateMaxPatches(value) }
-    }
-
-    fun updateKoreanSpacingEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.updateKoreanSpacingEnabled(enabled) }
     }
 
     fun clearHistory() {
@@ -317,24 +356,26 @@ class MainViewModel(
         val total = uris.size
 
         try {
-            if (!modelManager.areAllModelsAvailable()) {
-                mutableProgress.value = "Mengunduh model lokal yang belum tersedia..."
-                val dlResult = modelManager.downloadMissingModels { message, progress ->
+            val currentState = uiState.value
+            val activeModel = currentState.selectedOcrModel
+
+            if (!modelManager.areModelsAvailable(activeModel)) {
+                mutableProgress.value = "Mengunduh model ${activeModel.displayName} yang belum tersedia..."
+                val dlResult = modelManager.downloadMissingModels(model = activeModel) { message, progress ->
                     mutableProgress.value = message
-                    mutableModelState.value = readModelState(
+                    updateDownloadOverlay(
                         isDownloading = true,
                         progress = progress,
                         statusMessage = message
                     )
                 }
-                mutableModelState.value = readModelState(isDownloading = false, progress = 0f, statusMessage = null)
+                updateDownloadOverlay(isDownloading = false, progress = 0f, statusMessage = null)
                 if (dlResult.isFailure) {
                     dlResult.exceptionOrNull()?.let { notifyError(it) }
                     return
                 }
             }
 
-            val currentState = uiState.value
             for ((index, uri) in uris.withIndex()) {
                 coroutineContext.ensureActive()
                 val start = System.currentTimeMillis()
@@ -343,13 +384,14 @@ class MainViewModel(
                     uri = uri,
                     pageIndex = index,
                     totalPages = total,
+                    ocrModel = activeModel,
+                    mlKitScript = currentState.mlKitScript,
                     legendDialog = currentState.legendDialog,
                     legendOutside = currentState.legendOutside,
                     includeDialog = currentState.includeDialog,
                     includeOutside = currentState.includeOutside,
                     legendOverride = currentState.legendOverride,
                     maxPatches = currentState.maxPatches,
-                    koreanSpacingEnabled = currentState.koreanSpacingEnabled,
                     koreanSpacingCorrector = koreanSpacingPostProcessor::correctSpacing,
                     onProgress = { message -> mutableProgress.value = message }
                 )
