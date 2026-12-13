@@ -63,12 +63,56 @@ class LocalModelManager(private val context: Context) {
             url = "https://huggingface.co/bulbulmoon/lama/resolve/main/hayai-ocr-tokenizer.json"
         )
 
+        val PPOCR_DET_SPEC = LocalModelSpec(
+            id = "ppocr_det",
+            displayName = "PP-OCRv6 Small Det (manga_det)",
+            fileName = "manga_det_v0.2.onnx",
+            url = "https://huggingface.co/bulbulmoon/lama/resolve/main/manga_det_v0.2.onnx"
+        )
+
+        val PPOCR_REC_SPEC = LocalModelSpec(
+            id = "ppocr_rec",
+            displayName = "PP-OCRv6 Small Rec (manga_rec)",
+            fileName = "manga_rec_v0.2.onnx",
+            url = "https://huggingface.co/bulbulmoon/lama/resolve/main/manga_rec_v0.2.onnx"
+        )
+
+        val PPOCR_DICT_SPEC = LocalModelSpec(
+            id = "ppocr_dict",
+            displayName = "PP-OCRv6 Small Kamus",
+            fileName = "PP-OCRv6_small_rec.txt",
+            url = "https://huggingface.co/bulbulmoon/lama/resolve/main/PP-OCRv6_small_rec.txt"
+        )
+
         val ALL_SPECS = listOf(
             DETECTOR_SPEC,
             VISION_SPEC,
             DECODER_SPEC,
-            TOKENIZER_SPEC
+            TOKENIZER_SPEC,
+            PPOCR_DET_SPEC,
+            PPOCR_REC_SPEC,
+            PPOCR_DICT_SPEC
         )
+
+        fun getRequiredSpecs(model: LocalOcrModel): List<LocalModelSpec> {
+            return when (model) {
+                LocalOcrModel.HAYAI -> listOf(
+                    DETECTOR_SPEC,
+                    VISION_SPEC,
+                    DECODER_SPEC,
+                    TOKENIZER_SPEC
+                )
+                LocalOcrModel.PPOCR_V6_SMALL -> listOf(
+                    DETECTOR_SPEC,
+                    PPOCR_DET_SPEC,
+                    PPOCR_REC_SPEC,
+                    PPOCR_DICT_SPEC
+                )
+                LocalOcrModel.ML_KIT -> listOf(
+                    DETECTOR_SPEC
+                )
+            }
+        }
     }
 
     private val modelsDir: File
@@ -80,32 +124,41 @@ class LocalModelManager(private val context: Context) {
     val visionModelFile: File get() = getFile(VISION_SPEC)
     val decoderModelFile: File get() = getFile(DECODER_SPEC)
     val tokenizerFile: File get() = getFile(TOKENIZER_SPEC)
+    val ppOcrDetModelFile: File get() = getFile(PPOCR_DET_SPEC)
+    val ppOcrRecModelFile: File get() = getFile(PPOCR_REC_SPEC)
+    val ppOcrDictFile: File get() = getFile(PPOCR_DICT_SPEC)
 
     fun isModelAvailable(spec: LocalModelSpec): Boolean {
         val f = getFile(spec)
         return f.exists() && f.length() > 0L
     }
 
-    fun areAllModelsAvailable(): Boolean = ALL_SPECS.all { isModelAvailable(it) }
+    fun areModelsAvailable(model: LocalOcrModel): Boolean {
+        return getRequiredSpecs(model).all { isModelAvailable(it) }
+    }
 
-    fun getStatuses(): List<LocalModelStatus> = ALL_SPECS.map { spec ->
-        val file = getFile(spec)
-        val available = file.exists() && file.length() > 0L
-        LocalModelStatus(
-            spec = spec,
-            isDownloaded = available,
-            sizeBytes = if (available) file.length() else 0L
-        )
+    fun getStatuses(model: LocalOcrModel): List<LocalModelStatus> {
+        return getRequiredSpecs(model).map { spec ->
+            val file = getFile(spec)
+            val available = file.exists() && file.length() > 0L
+            LocalModelStatus(
+                spec = spec,
+                isDownloaded = available,
+                sizeBytes = if (available) file.length() else 0L
+            )
+        }
     }
 
     suspend fun downloadMissingModels(
+        model: LocalOcrModel,
         forceRedownload: Boolean = false,
         onProgress: (message: String, overallProgress: Float) -> Unit = { _, _ -> }
     ): Result<Unit> = withContext(Dispatchers.IO) {
+        val requiredSpecs = getRequiredSpecs(model)
         val toDownload = if (forceRedownload) {
-            ALL_SPECS
+            requiredSpecs
         } else {
-            ALL_SPECS.filterNot { isModelAvailable(it) }
+            requiredSpecs.filterNot { isModelAvailable(it) }
         }
         if (toDownload.isEmpty()) {
             onProgress("Semua model siap digunakan.", 1f)
@@ -133,16 +186,26 @@ class LocalModelManager(private val context: Context) {
         Result.success(Unit)
     }
 
+    fun deleteModels(model: LocalOcrModel) {
+        getRequiredSpecs(model).forEach { spec ->
+            deleteSpecFile(spec)
+        }
+    }
+
     fun deleteAllModels() {
         ALL_SPECS.forEach { spec ->
-            val file = getFile(spec)
-            if (file.exists()) {
-                file.delete()
-            }
-            val tmp = File(file.parentFile, "${file.name}.tmp")
-            if (tmp.exists()) {
-                tmp.delete()
-            }
+            deleteSpecFile(spec)
+        }
+    }
+
+    private fun deleteSpecFile(spec: LocalModelSpec) {
+        val file = getFile(spec)
+        if (file.exists()) {
+            file.delete()
+        }
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        if (tmp.exists()) {
+            tmp.delete()
         }
     }
 

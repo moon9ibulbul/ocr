@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.RectF
 import android.net.Uri
+import com.astral.ocr.data.KoreanSpacingPostProcessor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -15,7 +16,9 @@ import kotlin.math.roundToInt
 class LocalOcrService(
     private val modelManager: LocalModelManager,
     private val detector: LocalTextDetector = LocalTextDetector(modelManager),
-    private val ocrEngine: HayaiOcrEngine = HayaiOcrEngine(modelManager)
+    private val hayaiEngine: HayaiOcrEngine = HayaiOcrEngine(modelManager),
+    private val ppOcrEngine: PpOcrV6Engine = PpOcrV6Engine(modelManager),
+    private val mlKitEngine: MlKitOcrEngine = MlKitOcrEngine()
 ) {
 
     companion object {
@@ -27,19 +30,22 @@ class LocalOcrService(
         uri: Uri,
         pageIndex: Int = 0,
         totalPages: Int = 1,
+        ocrModel: LocalOcrModel = LocalOcrModel.HAYAI,
+        mlKitScript: MlKitScript = MlKitScript.KOREAN,
         legendDialog: String = "()",
         legendOutside: String = "''",
         includeDialog: Boolean = true,
         includeOutside: Boolean = true,
         legendOverride: String = "default",
         maxPatches: Int = HayaiOcrEngine.DEFAULT_MAX_PATCHES,
-        koreanSpacingEnabled: Boolean = true,
         koreanSpacingCorrector: ((String, List<String>) -> String)? = null,
         onProgress: (String) -> Unit = {}
     ): Result<String> = withContext(Dispatchers.IO) {
-        if (!modelManager.areAllModelsAvailable()) {
+        if (!modelManager.areModelsAvailable(ocrModel)) {
             return@withContext Result.failure(
-                IllegalStateException("Model lokal belum lengkap. Unduh model terlebih dahulu di halaman utama atau Pengaturan.")
+                IllegalStateException(
+                    "Model untuk ${ocrModel.displayName} belum lengkap. Unduh model terlebih dahulu di halaman utama atau Pengaturan."
+                )
             )
         }
 
@@ -66,10 +72,14 @@ class LocalOcrService(
             val totalRegions = regions.size
             for ((idx, region) in regions.withIndex()) {
                 currentCoroutineContext().ensureActive()
-                onProgress("Gambar ${pageIndex + 1}/$totalPages: OCR teks ${idx + 1}/$totalRegions...")
+                onProgress("Gambar ${pageIndex + 1}/$totalPages: OCR (${ocrModel.displayName}) ${idx + 1}/$totalRegions...")
                 val crop = cropRegion(bitmap, region.rect) ?: continue
                 val recognized = try {
-                    ocrEngine.recognize(crop, maxPatches = maxPatches)
+                    when (ocrModel) {
+                        LocalOcrModel.HAYAI -> hayaiEngine.recognize(crop, maxPatches = maxPatches)
+                        LocalOcrModel.PPOCR_V6_SMALL -> ppOcrEngine.recognize(crop)
+                        LocalOcrModel.ML_KIT -> mlKitEngine.recognize(crop, script = mlKitScript)
+                    }
                 } finally {
                     if (crop != bitmap) {
                         crop.recycle()
@@ -94,7 +104,11 @@ class LocalOcrService(
             val legendPrefixes = listOf(legendDialog, legendOutside)
             val withOverride = applyLegendOverride(combined, legendOverride, legendPrefixes)
 
-            val finalResult = if (koreanSpacingEnabled && koreanSpacingCorrector != null && withOverride.isNotBlank()) {
+            val finalResult = if (
+                koreanSpacingCorrector != null &&
+                withOverride.isNotBlank() &&
+                KoreanSpacingPostProcessor.containsHangul(withOverride)
+            ) {
                 onProgress("Gambar ${pageIndex + 1}/$totalPages: Memperbaiki spasi Korea (Kiwi)...")
                 koreanSpacingCorrector(withOverride, legendPrefixes)
             } else {
@@ -156,6 +170,8 @@ class LocalOcrService(
 
     fun close() {
         detector.close()
-        ocrEngine.close()
+        hayaiEngine.close()
+        ppOcrEngine.close()
+        mlKitEngine.close()
     }
 }

@@ -184,6 +184,10 @@ dependencies {
     "cloudImplementation"("com.squareup.okhttp3:okhttp:4.12.0")
     "cloudImplementation"("com.squareup.okhttp3:logging-interceptor:4.12.0")
     "localImplementation"("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+    "localImplementation"("com.google.mlkit:text-recognition:16.0.1")
+    "localImplementation"("com.google.mlkit:text-recognition-chinese:16.0.1")
+    "localImplementation"("com.google.mlkit:text-recognition-japanese:16.0.1")
+    "localImplementation"("com.google.mlkit:text-recognition-korean:16.0.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
