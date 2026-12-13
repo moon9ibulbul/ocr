@@ -114,6 +114,12 @@ android {
             applicationId = "com.astral.ocr.local"
             versionCode = 1
             versionName = "1.0.0"
+            val abiFilter = providers.gradleProperty("localAbiFilter").orNull
+            if (!abiFilter.isNullOrBlank()) {
+                ndk {
+                    abiFilters += abiFilter.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                }
+            }
         }
     }
 
