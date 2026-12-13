@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
+import com.astral.ocr.data.KoreanSpacingPostProcessor
 import com.astral.ocr.data.OcrSegmentResult
 import com.astral.ocr.data.DEFAULT_SEGMENT_HEIGHT
 import com.astral.ocr.data.DEFAULT_SEGMENT_OVERLAP
@@ -163,8 +164,13 @@ class GeminiOcrService(
             legendOverride,
             legendPrefixes
         )
-        val postProcessedResult = if (koreanSpacingEnabled && koreanSpacingCorrector != null && finalResult.isNotBlank()) {
-            onProgress("Memperbaiki spasi Korea (offline)...")
+        val postProcessedResult = if (
+            koreanSpacingEnabled &&
+            koreanSpacingCorrector != null &&
+            finalResult.isNotBlank() &&
+            KoreanSpacingPostProcessor.containsHangul(finalResult)
+        ) {
+            onProgress("Memperbaiki spasi Korea (Kiwi)...")
             koreanSpacingCorrector(finalResult, legendPrefixes)
         } else {
             finalResult
