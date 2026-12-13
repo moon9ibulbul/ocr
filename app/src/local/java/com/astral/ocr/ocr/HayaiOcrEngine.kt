@@ -42,7 +42,7 @@ class HayaiOcrEngine(private val modelManager: LocalModelManager) {
 
     companion object {
         private const val TAG = "HayaiOcrEngine"
-        const val DEFAULT_MAX_PATCHES = 128
+        const val DEFAULT_MAX_PATCHES = 1024
         const val MIN_MAX_PATCHES = 16
         const val MAX_MAX_PATCHES = 1024
 
