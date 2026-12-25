@@ -5,7 +5,18 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class GeminiRequest(
-    val contents: List<GeminiContent>
+    val contents: List<GeminiContent>,
+    @SerialName("generationConfig") val generationConfig: GeminiGenerationConfig? = null
+)
+
+@Serializable
+data class GeminiGenerationConfig(
+    @SerialName("thinkingConfig") val thinkingConfig: GeminiThinkingConfig? = null
+)
+
+@Serializable
+data class GeminiThinkingConfig(
+    @SerialName("thinkingBudget") val thinkingBudget: Int = 0
 )
 
 @Serializable
@@ -66,7 +77,8 @@ data class OpenAiRequest(
     val model: String,
     val messages: List<OpenAiMessage>,
     @SerialName("max_tokens") val maxTokens: Int? = null,
-    val temperature: Float? = null
+    val temperature: Float? = null,
+    @SerialName("reasoning_effort") val reasoningEffort: String? = null
 )
 
 @Serializable
