@@ -1249,6 +1249,82 @@ fun SettingsScreen(
             }
         }
 
+        // CLOUD TOKEN OPTIMIZATION CONFIGURATION
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF14143C).copy(alpha = 0.85f)),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(
+                    text = "Optimasi Token Cloud",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = StellarPink
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                        Text("Kompresi Gambar (Max 1080px + JPEG 80)", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Perkecil lebar gambar menjadi maksimal 1080px dan kompres ke JPEG 80% apabila lebar gambar melebihi 1080px.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.6f)
+                        )
+                    }
+                    Switch(
+                        checked = uiState.imageCompressionEnabled,
+                        onCheckedChange = viewModel::updateImageCompressionEnabled,
+                        colors = SwitchDefaults.colors(checkedThumbColor = AuroraCyan, checkedTrackColor = CosmicPurple)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                        Text("Trim Space Polos", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Pangkas jarak kosong polos (putih/hitam) yang terlalu panjang antar panel sebelum pemotongan segmen.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.6f)
+                        )
+                    }
+                    Switch(
+                        checked = uiState.trimBlankSpaceEnabled,
+                        onCheckedChange = viewModel::updateTrimBlankSpaceEnabled,
+                        colors = SwitchDefaults.colors(checkedThumbColor = AuroraCyan, checkedTrackColor = CosmicPurple)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                        Text("Matikan Thinking Token", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Nonaktifkan atau minimalkan token berpikir (thinking/reasoning) pada model AI untuk menghemat output token.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.6f)
+                        )
+                    }
+                    Switch(
+                        checked = uiState.disableThinkingEnabled,
+                        onCheckedChange = viewModel::updateDisableThinkingEnabled,
+                        colors = SwitchDefaults.colors(checkedThumbColor = AuroraCyan, checkedTrackColor = CosmicPurple)
+                    )
+                }
+            }
+        }
+
         // HISTORY CONFIGURATION / VIEW
         Card(
             modifier = Modifier.fillMaxWidth(),
