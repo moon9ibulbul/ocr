@@ -451,7 +451,7 @@ class GeminiOcrService(
 
     internal fun encodeBufferedImage(image: BufferedImage, imageCompressionEnabled: Boolean = false): String {
         val targetImage = if (imageCompressionEnabled) {
-            resizeMaxWidth(image, maxWidth = 800)
+            resizeMaxWidth(image, maxWidth = 1080)
         } else {
             image
         }

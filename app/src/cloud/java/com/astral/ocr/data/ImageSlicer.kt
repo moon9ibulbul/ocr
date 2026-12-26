@@ -33,7 +33,7 @@ fun sliceVerticalWithOverlap(
 /**
  * Mengubah ukuran bitmap secara proporsional hanya jika lebar melebihi [maxWidth].
  */
-fun resizeMaxWidth(bitmap: Bitmap, maxWidth: Int = 800): Bitmap {
+fun resizeMaxWidth(bitmap: Bitmap, maxWidth: Int = 1080): Bitmap {
     if (bitmap.width <= maxWidth || maxWidth <= 0) return bitmap
     val targetHeight = ((bitmap.height.toLong() * maxWidth) / bitmap.width).toInt().coerceAtLeast(1)
     return Bitmap.createScaledBitmap(bitmap, maxWidth, targetHeight, true)

@@ -33,7 +33,7 @@ fun sliceVerticalWithOverlap(
 /**
  * Mengubah ukuran BufferedImage secara proporsional hanya jika lebar melebihi [maxWidth].
  */
-fun resizeMaxWidth(image: BufferedImage, maxWidth: Int = 800): BufferedImage {
+fun resizeMaxWidth(image: BufferedImage, maxWidth: Int = 1080): BufferedImage {
     if (image.width <= maxWidth || maxWidth <= 0) return image
     val targetHeight = ((image.height.toLong() * maxWidth) / image.width).toInt().coerceAtLeast(1)
     val imageType = if (image.type != BufferedImage.TYPE_CUSTOM && image.type != 0) image.type else BufferedImage.TYPE_INT_RGB

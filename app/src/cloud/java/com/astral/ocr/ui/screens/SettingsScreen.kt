@@ -670,9 +670,9 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("Kompresi Gambar (Max 800px + JPEG 80)", fontWeight = FontWeight.SemiBold)
+                        Text("Kompresi Gambar (Max 1080px + JPEG 80)", fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = "Perkecil lebar gambar menjadi maksimal 800px dan kompres ke JPEG 80% apabila lebar gambar melebihi 800px.",
+                            text = "Perkecil lebar gambar menjadi maksimal 1080px dan kompres ke JPEG 80% apabila lebar gambar melebihi 1080px.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
