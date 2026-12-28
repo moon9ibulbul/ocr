@@ -4,7 +4,9 @@ import com.astral.ocr.data.OcrSegmentResult
 import com.astral.ocr.data.DEFAULT_SEGMENT_HEIGHT
 import com.astral.ocr.data.DEFAULT_SEGMENT_OVERLAP
 import com.astral.ocr.data.MIN_SEGMENT_HEIGHT
+import com.astral.ocr.data.resizeMaxWidth
 import com.astral.ocr.data.sliceVerticalWithOverlap
+import com.astral.ocr.data.trimVerticalBlankSpace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -20,7 +22,9 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.Base64
+import javax.imageio.IIOImage
 import javax.imageio.ImageIO
+import javax.imageio.ImageWriteParam
 import java.awt.image.BufferedImage
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -55,7 +59,10 @@ class GeminiOcrService(
         fallbackModel: String = "gpt-5.6-luna",
         customApiEndpoint: String = "",
         koreanSpacingEnabled: Boolean = false,
-        koreanSpacingCorrector: ((String, List<String>) -> String)? = null
+        koreanSpacingCorrector: ((String, List<String>) -> String)? = null,
+        imageCompressionEnabled: Boolean = false,
+        trimBlankSpaceEnabled: Boolean = false,
+        disableThinkingEnabled: Boolean = false
     ): Result<String> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank() || model.isBlank()) {
             return@withContext Result.failure(IllegalStateException("API key dan model harus diisi pada pengaturan."))
@@ -69,11 +76,17 @@ class GeminiOcrService(
         }
 
         val payloadMimeType = "image/jpeg"
-        val image = try {
+        val decodedImage = try {
             ImageIO.read(file)
         } catch (ex: Exception) {
             null
         } ?: return@withContext Result.failure(IOException("Gagal memuat gambar."))
+
+        val image = if (trimBlankSpaceEnabled) {
+            trimVerticalBlankSpace(decodedImage)
+        } else {
+            decodedImage
+        }
 
         val effectiveSliceEnabled = if (comicMode == "manga") false else sliceEnabled
         val safeSliceHeight = targetSliceHeight.coerceAtLeast(MIN_SEGMENT_HEIGHT)
@@ -116,7 +129,7 @@ class GeminiOcrService(
                     legendOutside
                 )
             }
-            val base64s = indexedSegments.map { encodeBufferedImage(it.value) }
+            val base64s = indexedSegments.map { encodeBufferedImage(it.value, imageCompressionEnabled) }
 
             val response = requestWithRetry(
                 apiKey = apiKey,
@@ -126,7 +139,8 @@ class GeminiOcrService(
                 prompt = prompt,
                 apiProvider = apiProvider,
                 fallbackModel = fallbackModel,
-                customApiEndpoint = customApiEndpoint
+                customApiEndpoint = customApiEndpoint,
+                disableThinkingEnabled = disableThinkingEnabled
             )
             response.fold(
                 onSuccess = { raw ->
@@ -435,16 +449,22 @@ class GeminiOcrService(
         }.joinToString(separator = "\n")
     }
 
-    internal fun encodeBufferedImage(image: BufferedImage): String {
-        val rgbImage = if (image.type == BufferedImage.TYPE_INT_RGB && !image.colorModel.hasAlpha()) {
-            image
+    internal fun encodeBufferedImage(image: BufferedImage, imageCompressionEnabled: Boolean = false): String {
+        val targetImage = if (imageCompressionEnabled) {
+            resizeMaxWidth(image, maxWidth = 1080)
         } else {
-            val converted = BufferedImage(image.width, image.height, BufferedImage.TYPE_INT_RGB)
+            image
+        }
+
+        val rgbImage = if (targetImage.type == BufferedImage.TYPE_INT_RGB && !targetImage.colorModel.hasAlpha()) {
+            targetImage
+        } else {
+            val converted = BufferedImage(targetImage.width, targetImage.height, BufferedImage.TYPE_INT_RGB)
             val g = converted.createGraphics()
             try {
                 g.color = java.awt.Color.WHITE
-                g.fillRect(0, 0, image.width, image.height)
-                g.drawImage(image, 0, 0, null)
+                g.fillRect(0, 0, targetImage.width, targetImage.height)
+                g.drawImage(targetImage, 0, 0, null)
             } finally {
                 g.dispose()
             }
@@ -452,9 +472,25 @@ class GeminiOcrService(
         }
 
         val stream = ByteArrayOutputStream()
-        val success = ImageIO.write(rgbImage, "jpeg", stream)
-        if (!success || stream.size() == 0) {
-            throw IOException("Gagal mengodekan gambar ke format JPEG.")
+        if (imageCompressionEnabled) {
+            val writer = ImageIO.getImageWritersByFormatName("jpeg").asSequence().firstOrNull()
+                ?: throw IOException("Encoder JPEG tidak tersedia.")
+            val writeParam = writer.defaultWriteParam.apply {
+                if (canWriteCompressed()) {
+                    compressionMode = ImageWriteParam.MODE_EXPLICIT
+                    compressionQuality = 0.80f
+                }
+            }
+            ImageIO.createImageOutputStream(stream).use { ios ->
+                writer.output = ios
+                writer.write(null, IIOImage(rgbImage, null, null), writeParam)
+            }
+            writer.dispose()
+        } else {
+            val success = ImageIO.write(rgbImage, "jpeg", stream)
+            if (!success || stream.size() == 0) {
+                throw IOException("Gagal mengodekan gambar ke format JPEG.")
+            }
         }
         val bytes = stream.toByteArray()
         return Base64.getEncoder().encodeToString(bytes)
@@ -516,7 +552,8 @@ class GeminiOcrService(
         retries: Int = MAX_RETRIES,
         apiProvider: String = "gemini",
         fallbackModel: String = "",
-        customApiEndpoint: String = ""
+        customApiEndpoint: String = "",
+        disableThinkingEnabled: Boolean = false
     ): Result<String> {
         var attempt = 0
         var delayMs = INITIAL_BACKOFF_MS
@@ -549,7 +586,8 @@ class GeminiOcrService(
                                 content = contentList
                             )
                         ),
-                        maxTokens = 2048
+                        maxTokens = 2048,
+                        reasoningEffort = if (disableThinkingEnabled) "low" else null
                     )
                     val mediaType = "application/json; charset=utf-8".toMediaType()
                     val body = json.encodeToString(requestBody).toRequestBody(mediaType)
@@ -581,7 +619,14 @@ class GeminiOcrService(
                             GeminiContent(
                                 parts = partsList
                             )
-                        )
+                        ),
+                        generationConfig = if (disableThinkingEnabled) {
+                            GeminiGenerationConfig(
+                                thinkingConfig = GeminiThinkingConfig(thinkingBudget = 0)
+                            )
+                        } else {
+                            null
+                        }
                     )
                     val mediaType = "application/json; charset=utf-8".toMediaType()
                     val body = json.encodeToString(requestBody).toRequestBody(mediaType)

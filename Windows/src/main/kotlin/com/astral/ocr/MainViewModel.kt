@@ -62,7 +62,10 @@ class MainViewModel(
         val comicMode: String = "manhwa",
         val panelHeaderFormat: String = "Panel {num}",
         val legendOverride: String = "default",
-        val koreanSpacingEnabled: Boolean = false
+        val koreanSpacingEnabled: Boolean = false,
+        val imageCompressionEnabled: Boolean = false,
+        val trimBlankSpaceEnabled: Boolean = false,
+        val disableThinkingEnabled: Boolean = false
     )
 
     private val mutableResults = MutableStateFlow<List<OcrResult>>(emptyList())
@@ -100,6 +103,9 @@ class MainViewModel(
         settingsRepository.fallbackModel,
         settingsRepository.customApiEndpoint,
         settingsRepository.koreanSpacingEnabled,
+        settingsRepository.imageCompressionEnabled,
+        settingsRepository.trimBlankSpaceEnabled,
+        settingsRepository.disableThinkingEnabled,
         mutableProcessing,
         mutableResults,
         mutableBulkMode,
@@ -128,12 +134,15 @@ class MainViewModel(
         val fallbackModelVal = values[18] as String
         val customApiEndpointVal = values[19] as String
         val koreanSpacingEnabledVal = values[20] as Boolean
-        val processing = values[21] as Boolean
-        val results = values[22] as List<OcrResult>
-        val bulk = values[23] as Boolean
-        val saved = values[24] as String?
-        val progress = values[25] as String?
-        val sumopodBalanceVal = values[26] as SumopodBalanceState
+        val imageCompressionEnabledVal = values[21] as Boolean
+        val trimBlankSpaceEnabledVal = values[22] as Boolean
+        val disableThinkingEnabledVal = values[23] as Boolean
+        val processing = values[24] as Boolean
+        val results = values[25] as List<OcrResult>
+        val bulk = values[26] as Boolean
+        val saved = values[27] as String?
+        val progress = values[28] as String?
+        val sumopodBalanceVal = values[29] as SumopodBalanceState
 
         UiState(
             apiKey = apiKey,
@@ -162,7 +171,10 @@ class MainViewModel(
             comicMode = comicModeVal,
             panelHeaderFormat = if (panelHeaderFormatVal.isBlank()) "Panel {num}" else panelHeaderFormatVal,
             legendOverride = if (legendOverrideVal.isBlank()) "default" else legendOverrideVal,
-            koreanSpacingEnabled = koreanSpacingEnabledVal
+            koreanSpacingEnabled = koreanSpacingEnabledVal,
+            imageCompressionEnabled = imageCompressionEnabledVal,
+            trimBlankSpaceEnabled = trimBlankSpaceEnabledVal,
+            disableThinkingEnabled = disableThinkingEnabledVal
         )
     }.stateIn(scope, SharingStarted.Eagerly, UiState())
 
@@ -321,6 +333,24 @@ class MainViewModel(
         }
     }
 
+    fun updateImageCompressionEnabled(enabled: Boolean) {
+        scope.launch {
+            settingsRepository.updateImageCompressionEnabled(enabled)
+        }
+    }
+
+    fun updateTrimBlankSpaceEnabled(enabled: Boolean) {
+        scope.launch {
+            settingsRepository.updateTrimBlankSpaceEnabled(enabled)
+        }
+    }
+
+    fun updateDisableThinkingEnabled(enabled: Boolean) {
+        scope.launch {
+            settingsRepository.updateDisableThinkingEnabled(enabled)
+        }
+    }
+
     fun clearHistory() {
         scope.launch {
             settingsRepository.updateOcrHistory(emptyList())
@@ -458,7 +488,10 @@ class MainViewModel(
                     fallbackModel = uiState.value.fallbackModel,
                     customApiEndpoint = uiState.value.customApiEndpoint,
                     koreanSpacingEnabled = uiState.value.koreanSpacingEnabled,
-                    koreanSpacingCorrector = koreanSpacingPostProcessor::correctSpacing
+                    koreanSpacingCorrector = koreanSpacingPostProcessor::correctSpacing,
+                    imageCompressionEnabled = uiState.value.imageCompressionEnabled,
+                    trimBlankSpaceEnabled = uiState.value.trimBlankSpaceEnabled,
+                    disableThinkingEnabled = uiState.value.disableThinkingEnabled
                 )
                 result.fold(
                     onSuccess = { text ->

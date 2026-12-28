@@ -31,7 +31,10 @@ data class SettingsData(
     val legendOverride: String = "default",
     val fallbackModel: String = "gpt-5.6-luna",
     val customApiEndpoint: String = "",
-    val koreanSpacingEnabled: Boolean = false
+    val koreanSpacingEnabled: Boolean = false,
+    val imageCompressionEnabled: Boolean = false,
+    val trimBlankSpaceEnabled: Boolean = false,
+    val disableThinkingEnabled: Boolean = false
 )
 
 class SettingsRepository {
@@ -62,6 +65,9 @@ class SettingsRepository {
     val legendOverride: Flow<String> = _settings.map { it.legendOverride }
     val fallbackModel: Flow<String> = _settings.map { it.fallbackModel }
     val koreanSpacingEnabled: Flow<Boolean> = _settings.map { it.koreanSpacingEnabled }
+    val imageCompressionEnabled: Flow<Boolean> = _settings.map { it.imageCompressionEnabled }
+    val trimBlankSpaceEnabled: Flow<Boolean> = _settings.map { it.trimBlankSpaceEnabled }
+    val disableThinkingEnabled: Flow<Boolean> = _settings.map { it.disableThinkingEnabled }
 
     private fun loadSettings(): SettingsData {
         return try {
@@ -207,6 +213,24 @@ class SettingsRepository {
 
     suspend fun updateKoreanSpacingEnabled(enabled: Boolean) {
         val newSettings = _settings.value.copy(koreanSpacingEnabled = enabled)
+        _settings.value = newSettings
+        saveSettings(newSettings)
+    }
+
+    suspend fun updateImageCompressionEnabled(enabled: Boolean) {
+        val newSettings = _settings.value.copy(imageCompressionEnabled = enabled)
+        _settings.value = newSettings
+        saveSettings(newSettings)
+    }
+
+    suspend fun updateTrimBlankSpaceEnabled(enabled: Boolean) {
+        val newSettings = _settings.value.copy(trimBlankSpaceEnabled = enabled)
+        _settings.value = newSettings
+        saveSettings(newSettings)
+    }
+
+    suspend fun updateDisableThinkingEnabled(enabled: Boolean) {
+        val newSettings = _settings.value.copy(disableThinkingEnabled = enabled)
         _settings.value = newSettings
         saveSettings(newSettings)
     }

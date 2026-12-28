@@ -86,6 +86,9 @@ fun SettingsScreen(
     onPanelHeaderFormatChanged: (String) -> Unit,
     onLegendOverrideChanged: (String) -> Unit,
     onKoreanSpacingEnabledChanged: (Boolean) -> Unit,
+    onImageCompressionEnabledChanged: (Boolean) -> Unit,
+    onTrimBlankSpaceEnabledChanged: (Boolean) -> Unit,
+    onDisableThinkingEnabledChanged: (Boolean) -> Unit,
     onClearHistory: () -> Unit,
     onSaveHistoryItem: (String, String) -> Unit
 ) {
@@ -109,6 +112,9 @@ fun SettingsScreen(
     val panelHeaderFormatState = remember(uiState.panelHeaderFormat) { mutableStateOf(uiState.panelHeaderFormat) }
     val legendOverrideState = remember(uiState.legendOverride) { mutableStateOf(uiState.legendOverride) }
     val koreanSpacingEnabledState = remember(uiState.koreanSpacingEnabled) { mutableStateOf(uiState.koreanSpacingEnabled) }
+    val imageCompressionEnabledState = remember(uiState.imageCompressionEnabled) { mutableStateOf(uiState.imageCompressionEnabled) }
+    val trimBlankSpaceEnabledState = remember(uiState.trimBlankSpaceEnabled) { mutableStateOf(uiState.trimBlankSpaceEnabled) }
+    val disableThinkingEnabledState = remember(uiState.disableThinkingEnabled) { mutableStateOf(uiState.disableThinkingEnabled) }
 
     var apiKeyVisible by remember { mutableStateOf(false) }
 
@@ -643,6 +649,80 @@ fun SettingsScreen(
             }
         }
 
+        // 4.6. OPTIMASI TOKEN CLOUD CARD
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(imageVector = Icons.Default.Crop, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Optimasi Token Cloud", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Kompresi Gambar (Max 1080px + JPEG 80)", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Perkecil lebar gambar menjadi maksimal 1080px dan kompres ke JPEG 80% apabila lebar gambar melebihi 1080px.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = imageCompressionEnabledState.value,
+                        onCheckedChange = { imageCompressionEnabledState.value = it }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Trim Space Polos", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Pangkas jarak kosong polos (putih/hitam) yang terlalu panjang antar panel sebelum pemotongan segmen.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = trimBlankSpaceEnabledState.value,
+                        onCheckedChange = { trimBlankSpaceEnabledState.value = it }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Matikan Thinking Token", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Nonaktifkan atau minimalkan token berpikir (thinking/reasoning) pada model AI untuk menghemat output token.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = disableThinkingEnabledState.value,
+                        onCheckedChange = { disableThinkingEnabledState.value = it }
+                    )
+                }
+            }
+        }
+
         Button(
             onClick = {
                 onApiKeyChanged(apiKeyState.value)
@@ -668,6 +748,9 @@ fun SettingsScreen(
                 onPanelHeaderFormatChanged(panelHeaderFormatState.value)
                 onLegendOverrideChanged(legendOverrideState.value)
                 onKoreanSpacingEnabledChanged(koreanSpacingEnabledState.value)
+                onImageCompressionEnabledChanged(imageCompressionEnabledState.value)
+                onTrimBlankSpaceEnabledChanged(trimBlankSpaceEnabledState.value)
+                onDisableThinkingEnabledChanged(disableThinkingEnabledState.value)
                 onBack()
             },
             modifier = Modifier.fillMaxWidth()

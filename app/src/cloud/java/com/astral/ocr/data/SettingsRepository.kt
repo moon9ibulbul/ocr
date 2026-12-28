@@ -36,6 +36,9 @@ class SettingsRepository(private val context: Context) {
         val fallbackModel = stringPreferencesKey("fallback_model")
         val customApiEndpoint = stringPreferencesKey("custom_api_endpoint")
         val koreanSpacingEnabled = booleanPreferencesKey("korean_spacing_enabled")
+        val imageCompressionEnabled = booleanPreferencesKey("image_compression_enabled")
+        val trimBlankSpaceEnabled = booleanPreferencesKey("trim_blank_space_enabled")
+        val disableThinkingEnabled = booleanPreferencesKey("disable_thinking_enabled")
     }
 
     val apiKey: Flow<String> = context.dataStore.data.map { it[Keys.apiKey].orEmpty() }
@@ -59,6 +62,9 @@ class SettingsRepository(private val context: Context) {
     val panelHeaderFormat: Flow<String> = context.dataStore.data.map { it[Keys.panelHeaderFormat].orEmpty().ifBlank { "Panel {num}" } }
     val legendOverride: Flow<String> = context.dataStore.data.map { it[Keys.legendOverride].orEmpty().ifBlank { "default" } }
     val koreanSpacingEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.koreanSpacingEnabled] ?: false }
+    val imageCompressionEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.imageCompressionEnabled] ?: false }
+    val trimBlankSpaceEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.trimBlankSpaceEnabled] ?: false }
+    val disableThinkingEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.disableThinkingEnabled] ?: false }
 
     suspend fun updateLegendOverride(value: String) {
         context.dataStore.edit { prefs ->
@@ -183,6 +189,24 @@ class SettingsRepository(private val context: Context) {
     suspend fun updateKoreanSpacingEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.koreanSpacingEnabled] = enabled
+        }
+    }
+
+    suspend fun updateImageCompressionEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.imageCompressionEnabled] = enabled
+        }
+    }
+
+    suspend fun updateTrimBlankSpaceEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.trimBlankSpaceEnabled] = enabled
+        }
+    }
+
+    suspend fun updateDisableThinkingEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.disableThinkingEnabled] = enabled
         }
     }
 }
