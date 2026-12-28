@@ -64,7 +64,7 @@ class SettingsRepository(private val context: Context) {
     val koreanSpacingEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.koreanSpacingEnabled] ?: false }
     val imageCompressionEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.imageCompressionEnabled] ?: false }
     val trimBlankSpaceEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.trimBlankSpaceEnabled] ?: false }
-    val disableThinkingEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.disableThinkingEnabled] ?: false }
+    val disableThinkingEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.disableThinkingEnabled] ?: true }
 
     suspend fun updateLegendOverride(value: String) {
         context.dataStore.edit { prefs ->

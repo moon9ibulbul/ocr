@@ -65,7 +65,7 @@ class MainViewModel(
         val koreanSpacingEnabled: Boolean = false,
         val imageCompressionEnabled: Boolean = false,
         val trimBlankSpaceEnabled: Boolean = false,
-        val disableThinkingEnabled: Boolean = false
+        val disableThinkingEnabled: Boolean = true
     )
 
     private val mutableResults = MutableStateFlow<List<OcrResult>>(emptyList())

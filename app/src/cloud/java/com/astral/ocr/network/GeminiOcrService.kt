@@ -63,7 +63,7 @@ class GeminiOcrService(
         koreanSpacingCorrector: ((String, List<String>) -> String)? = null,
         imageCompressionEnabled: Boolean = false,
         trimBlankSpaceEnabled: Boolean = false,
-        disableThinkingEnabled: Boolean = false
+        disableThinkingEnabled: Boolean = true
     ): Result<String> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank() || model.isBlank()) {
             return@withContext Result.failure(IllegalStateException("API key dan model harus diisi pada pengaturan."))
@@ -247,7 +247,7 @@ class GeminiOcrService(
         return """
             Kamu adalah asisten OCR khusus untuk manga. Input yang diberikan adalah halaman manga ($segmentRange dari total $totalSegments segmen).
             PENTING: Hanya baca teks yang benar-benar terlihat pada gambar ini, jangan menebak kelanjutan di luar gambar.
-            Jika gambar ini kosong, tidak memiliki balon ucapan (speech bubble), tidak memiliki efek suara (SFX), atau tidak memiliki teks sama sekali, kamu HARUS mengembalikan teks "Tidak ada teks yang terdeteksi". Jangan berhalusinasi, jangan menebak dialog, dan jangan mengasumsikan dialog atau cerita sendiri jika gambarnya kosong atau tidak ada teks.
+            Jika gambar ini kosong, tidak memiliki balon ucapan (speech bubble), tidak memiliki efek suara (SFX), atau tidak memiliki teks sama sekali, kamu HARUS mengembalikan hanya "-" (tanpa tanda kutip dan tanpa teks lain). Jangan berhalusinasi, jangan menebak dialog, dan jangan mengasumsikan dialog atau cerita sendiri jika gambarnya kosong atau tidak ada teks.
 
             Aturan Alur Baca Manga (Panel-Aware):
             - Arah membaca halaman dan antar panel: dari KANAN ke KIRI dan ATAS ke BAWAH.
@@ -260,21 +260,21 @@ class GeminiOcrService(
             - Kenali panel-panel (koma) pada halaman dari kanan-atas ke kiri-bawah.
             - Untuk setiap panel atau baris visual, temukan semua teks pada bubble bulat/oval, bubble kotak, efek suara (SFX), dan teks luar bubble.
             - Urutkan setiap blok teks berdasarkan posisi visual sesuai alur membaca manga (KANAN KE KIRI, atas ke bawah).
-            - Beri nomor setiap blok teks agar urutan mudah diikuti. Gunakan format `[BLOCK n] <tipe> <teks>`.
+            - Gunakan format `<tipe> <teks>` pada setiap baris sesuai urutan baca.
             - Tipe teks:
               * Bubble bulat/oval -> `$legendBubbleRound`
               * Bubble kotak -> `$legendBubbleSquare`
               * SFX -> `$customLegend`
               * Teks luar bubble -> `$legendOutside`
             - Contoh urutan membaca bubble bersisian (misal dua bubble di bagian atas):
-              * Bubble KANAN ATAS = BLOCK 1
-              * Bubble KIRI ATAS = BLOCK 2
+              * Bubble KANAN ATAS = baris 1
+              * Bubble KIRI ATAS = baris 2
             - Contoh keluaran:
-              [BLOCK 1] $legendBubbleRound Teks kanan atas
-              [BLOCK 2] $legendBubbleRound Teks kiri atas
-              [BLOCK 3] $legendBubbleSquare Narasi
-              [BLOCK 4] $customLegend *swoosh*
-              [BLOCK 5] $legendOutside Teks luar
+              $legendBubbleRound Teks kanan atas
+              $legendBubbleRound Teks kiri atas
+              $legendBubbleSquare Narasi
+              $customLegend *swoosh*
+              $legendOutside Teks luar
 
             Aturan tambahan:
             - SANGAT PENTING: Urutkan dari KANAN KE KIRI untuk bubble/panel yang berada di tingkat/ketinggian yang sama. Jangan pernah mendahulukan bubble sebelah kiri dibanding bubble sebelah kanan.
@@ -298,22 +298,22 @@ class GeminiOcrService(
         return """
             Kamu adalah asisten OCR khusus untuk manhwa. Input yang diberikan terdiri dari beberapa segmen gambar berturut-turut ($segmentRange dari total $totalSegments segmen).
             PENTING: Proses segmen-segmen gambar ini sesuai urutannya. Hanya baca teks yang benar-benar terlihat pada segmen-segmen ini, jangan menebak kelanjutan di luar gambar.
-            Jika segmen gambar ini kosong, tidak memiliki balon ucapan (speech bubble), tidak memiliki efek suara (SFX), atau tidak memiliki teks sama sekali, kamu HARUS mengembalikan teks "Tidak ada teks yang terdeteksi". Jangan berhalusinasi, jangan menebak dialog, dan jangan mengasumsikan dialog atau cerita sendiri jika gambarnya kosong atau tidak ada teks.
+            Jika segmen gambar ini kosong, tidak memiliki balon ucapan (speech bubble), tidak memiliki efek suara (SFX), atau tidak memiliki teks sama sekali, kamu HARUS mengembalikan hanya "-" (tanpa tanda kutip dan tanpa teks lain). Jangan berhalusinasi, jangan menebak dialog, dan jangan mengasumsikan dialog atau cerita sendiri jika gambarnya kosong atau tidak ada teks.
 
             Tugas:
             - Temukan semua teks pada bubble bulat/oval, bubble kotak, efek suara (SFX), dan teks luar bubble pada seluruh segmen tersebut secara berurutan.
             - Urutkan berdasarkan posisi visual: dari atas ke bawah, dan jika sejajar secara vertikal, dari kiri ke kanan.
-            - Beri nomor setiap blok teks agar urutan mudah diikuti. Gunakan format `[BLOCK n] <tipe> <teks>`.
+            - Gunakan format `<tipe> <teks>` pada setiap baris sesuai urutan baca.
             - Tipe teks:
               * Bubble bulat/oval -> `$legendBubbleRound`
               * Bubble kotak -> `$legendBubbleSquare`
               * SFX -> `$customLegend`
               * Teks luar bubble -> `$legendOutside`
             - Contoh keluaran:
-              [BLOCK 1] $legendBubbleRound Halo apa kabar?
-              [BLOCK 2] $legendBubbleSquare Ini contoh narasi.
-              [BLOCK 3] $customLegend *tap tap*
-              [BLOCK 4] $legendOutside Catatan editor
+              $legendBubbleRound Halo apa kabar?
+              $legendBubbleSquare Ini contoh narasi.
+              $customLegend *tap tap*
+              $legendOutside Catatan editor
             Aturan tambahan:
             - Urutkan teks sesuai instruksi posisi, jangan mengubah urutan dialog seenaknya.
             - Jangan menggabungkan bubble berbeda menjadi satu kalimat jika posisinya terpisah.
@@ -338,6 +338,7 @@ class GeminiOcrService(
         if (trimmed.isEmpty()) return ""
 
         val normalizedLower = trimmed.lowercase()
+        if (trimmed == "-" || normalizedLower == "none") return ""
         val emptyMarkers = listOf(
             "tidak ada teks yang terdeteksi",
             "tampaknya tidak ada teks yang dapat dibaca",
@@ -524,7 +525,7 @@ class GeminiOcrService(
         apiProvider: String = "gemini",
         fallbackModel: String = "",
         customApiEndpoint: String = "",
-        disableThinkingEnabled: Boolean = false
+        disableThinkingEnabled: Boolean = true
     ): Result<String> {
         var attempt = 0
         var delayMs = INITIAL_BACKOFF_MS
@@ -558,7 +559,7 @@ class GeminiOcrService(
                             )
                         ),
                         maxTokens = 2048,
-                        reasoningEffort = if (disableThinkingEnabled) "low" else null
+                        reasoningEffort = if (disableThinkingEnabled) "none" else null
                     )
                     val mediaType = "application/json; charset=utf-8".toMediaType()
                     val body = json.encodeToString(requestBody).toRequestBody(mediaType)
