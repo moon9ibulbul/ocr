@@ -34,7 +34,7 @@ data class SettingsData(
     val koreanSpacingEnabled: Boolean = false,
     val imageCompressionEnabled: Boolean = false,
     val trimBlankSpaceEnabled: Boolean = false,
-    val disableThinkingEnabled: Boolean = false
+    val disableThinkingEnabled: Boolean = true
 )
 
 class SettingsRepository {

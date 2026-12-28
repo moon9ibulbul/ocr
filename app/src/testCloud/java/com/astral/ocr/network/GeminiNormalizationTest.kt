@@ -307,4 +307,61 @@ class GeminiNormalizationTest {
         """.trimIndent()
         assertEquals(expectedNone, noneResult)
     }
+
+    @Test
+    fun testNormalizeOutputWithoutBlockPrefix() {
+        val ocrService = GeminiOcrService()
+        val rawOutput = """
+            () Halo!
+            [] Narasi kotak.
+            // *sfx crash*
+            '' Teks luar bubble.
+        """.trimIndent()
+
+        val normalizeMethod: Method = GeminiOcrService::class.java.getDeclaredMethod(
+            "normalizeOutput",
+            String::class.java,
+            String::class.java,
+            String::class.java,
+            String::class.java,
+            String::class.java,
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+            String::class.java
+        ).apply { isAccessible = true }
+
+        val result = normalizeMethod.invoke(ocrService, rawOutput, "//", "()", "[]", "''", true, true, true, true, "default") as String
+        val expected = """
+            () : Halo!
+            [] : Narasi kotak.
+            // : *sfx crash*
+            '' : Teks luar bubble.
+        """.trimIndent()
+
+        assertEquals(expected, result)
+    }
+
+    @Test
+    fun testNormalizeOutputEmptyMarkers() {
+        val ocrService = GeminiOcrService()
+        val normalizeMethod: Method = GeminiOcrService::class.java.getDeclaredMethod(
+            "normalizeOutput",
+            String::class.java,
+            String::class.java,
+            String::class.java,
+            String::class.java,
+            String::class.java,
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+            String::class.java
+        ).apply { isAccessible = true }
+
+        assertEquals("", normalizeMethod.invoke(ocrService, "-", "//", "()", "[]", "''", true, true, true, true, "default") as String)
+        assertEquals("", normalizeMethod.invoke(ocrService, "NONE", "//", "()", "[]", "''", true, true, true, true, "default") as String)
+        assertEquals("() : Halo - dunia", normalizeMethod.invoke(ocrService, "() Halo - dunia", "//", "()", "[]", "''", true, true, true, true, "default") as String)
+    }
 }
